@@ -26,7 +26,6 @@ export default function ForgotPassword() {
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/reset", { email });
-      console.log(response.data);
 
       if (response.status === 200) {
         setIsOTPDialogOpen(true);
@@ -47,7 +46,6 @@ export default function ForgotPassword() {
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/verify", { email, otp });
-      console.log(response.data);
 
       if (response.status === 200) {
         navigate("/reset-password", { state: { email } });
@@ -67,7 +65,6 @@ export default function ForgotPassword() {
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/send-otp", { email });
-      console.log(response.data);
       if (response.status === 200) {
         toast("OTP resent to your email.");
       } else {

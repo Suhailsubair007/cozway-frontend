@@ -9,7 +9,6 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { OTPVerification } from "./OTPVerification";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
-import { jwtDecode } from "jwt-decode";
 import { setUserDetails } from "../../../redux/UserSlice";
 import { useDispatch } from "react-redux";
 import {SignupValidation} from '../../../utils/Validations'
@@ -35,7 +34,6 @@ export default function SignUp() {
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/send-otp", signUpData);
-      console.log(response.data);
 
       if (response.status === 200) {
         setIsOTPDialogOpen(true);
@@ -75,7 +73,6 @@ export default function SignUp() {
           withCredentials: true,
         }
       );
-      console.log(response.data);
 
       if (response.status === 201) {
         navigate("/login");
@@ -101,13 +98,11 @@ export default function SignUp() {
       password,
     };
 
-    console.log(signUpData);
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/send-otp", signUpData, {
         withCredentials: true,
       });
-      console.log(response.data);
       if (response.status === 200) {
         toast("OTP resent to your email.");
       } else {
@@ -126,21 +121,17 @@ export default function SignUp() {
   };
 
   const handleGoogleSignup = async (credentialResponse) => {
-    const credentialResponseData = jwtDecode(credentialResponse.credential);
-    console.log(credentialResponseData);
-
     try {
       const response = await axiosInstance.post(
         "/users/auth/google-signup",
-        credentialResponseData,
+        { credential: credentialResponse.credential },
         {
           headers: {
             "Content-Type": "application/json",
           },
         }
       );
-      console.log(response.data.user);
-      
+
       dispatch(setUserDetails(response.data.user));
       toast("Google Signup successful!");
       navigate("/home");
@@ -325,7 +316,6 @@ export default function SignUp() {
       <GoogleLogin
         onSuccess={handleGoogleSignup}
         onError={() => {
-          console.log("Login Failed");
         }}
       />
     </div>

@@ -42,9 +42,7 @@ export default function Component() {
     const fetchProduct = async () => {
       try {
         const response = await axiosInstance.get(`/users/product/${id}`);
-        console.log("Ithaan data", response.data);
         setProductData(response.data);
-        console.log(response.data);
         setProductName(response.data.name);
       } catch (error) {
         console.error("Failed to fetch product details:", error);
@@ -54,13 +52,8 @@ export default function Component() {
       fetchProduct();
     }
   }, [id]);
-  console.log(productName);
   const handleSubmitReview = (e) => {
     e.preventDefault();
-    console.log("Submitted review:", {
-      rating: userRating,
-      content: reviewContent,
-    });
     setUserRating(0);
     setReviewContent("");
   };

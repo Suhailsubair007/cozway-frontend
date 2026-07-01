@@ -7,7 +7,6 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
-import { jwtDecode } from "jwt-decode";
 import { setUserDetails } from "../../../redux/UserSlice";
 import { useDispatch } from "react-redux";
 
@@ -26,19 +25,16 @@ export default function Login() {
   const navigate = useNavigate();
 
   const handleGoogleLogin = async (credentialResponse) => {
-    const credentialResponseData = jwtDecode(credentialResponse.credential);
-
     try {
       const response = await axiosInstance.post(
         "/users/auth/google-login",
-        credentialResponseData,
+        { credential: credentialResponse.credential },
         {
           headers: {
             "Content-Type": "application/json",
           },
         }
       );
-      console.log(response.data.user);
       dispatch(setUserDetails(response.data.user));
 
       toast.success("Google Login successfull!");
@@ -56,13 +52,9 @@ export default function Login() {
   const handleLogin = async (e) => {
     e.preventDefault();
     try {
-      console.log("Sending login request:", LoginData);
-
       const response = await axiosInstance.post("/users/login", LoginData, {
         withCredentials: true,
       });
-
-      console.log("Login response:", response);
 
       if (response.status === 200) {
         const userData = response.data.user;
@@ -166,9 +158,7 @@ export default function Login() {
       </div>
       <GoogleLogin
         onSuccess={handleGoogleLogin}
-        onError={() => {
-          console.log("Login Failed");
-        }}
+        onError={() => {}}
       />
     </div>
   );

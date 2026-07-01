@@ -40,7 +40,6 @@ export default function ResetPassword() {
     try {
       setLoading(true);
       const response = await axiosInstance.post("/users/reset-password", { email, newPassword });
-      console.log(response.data);
 
       if (response.status === 200) {
         toast.success("Password reset successfully!");

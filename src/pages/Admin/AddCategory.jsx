@@ -32,12 +32,17 @@ const CategoryComponent = () => {
       });
 
       if (response.status === 201) {
+        // Show the new category in the table right away.
+        SetList((prev) => [...prev, response.data.category]);
         toast.success("Category added successfully!");
         resetForm();
       }
     } catch (error) {
       if (error.response && error.response.status === 400) {
-        toast.error("Category with this name already exists.");
+        toast.error(
+          error.response.data?.message ||
+            "Category with this name already exists."
+        );
       } else {
         toast.error("An error occurred. Please try again.");
       }
@@ -59,6 +64,7 @@ const CategoryComponent = () => {
         `Category ${updatedStatus ? "listed" : "unlisted"} successfully!`
       );
     } catch (error) {
+      console.error("Error updating category status:", error);
       toast.error("Failed to update category status.");
     }
   };

@@ -164,10 +164,22 @@ const EditProduct = () => {
 
   const handleImageChange = (index, event) => {
     const file = event.target.files[0];
+    // Clear the input so picking the same file again still opens the cropper.
+    event.target.value = "";
     if (file) {
       setImage(URL.createObjectURL(file));
       setSelectedImageIndex(index);
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setCroppedAreaPixels(null);
     }
+  };
+
+  // Closes the crop dialog and frees the picked file's preview URL.
+  const closeCropper = () => {
+    if (image) URL.revokeObjectURL(image);
+    setImage(null);
+    setSelectedImageIndex(null);
   };
 
   const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
@@ -177,18 +189,16 @@ const EditProduct = () => {
   const saveCroppedImage = async () => {
     try {
       const croppedImageBlob = await getCroppedImg(image, croppedAreaPixels);
-      const croppedImageURL = URL.createObjectURL(croppedImageBlob);
 
       setProduct((prevProduct) => {
         const newImages = [...prevProduct.images];
         newImages[selectedImageIndex] = croppedImageBlob;
         return { ...prevProduct, images: newImages };
       });
-
-      setImage(null);
-      setSelectedImageIndex(null);
+      closeCropper();
     } catch (error) {
       console.error("Error cropping image:", error);
+      toast.error("Couldn't crop the image. Please try again.");
     }
   };
 
@@ -515,7 +525,7 @@ const EditProduct = () => {
                 variant="ghost"
                 size="icon"
                 className="absolute right-2 top-2"
-                onClick={() => setImage(null)}
+                onClick={closeCropper}
               >
                 <X className="h-4 w-4" />
               </Button>

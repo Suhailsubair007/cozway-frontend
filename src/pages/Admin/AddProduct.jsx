@@ -62,7 +62,7 @@ export default function AddProduct() {
   };
 
   const isValidDescription = (text) => {
-    const regex = /^[a-zA-Z0-9\s!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?]*$/;
+    const regex = /^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]*$/;
     return regex.test(text);
   };
 
@@ -83,7 +83,12 @@ export default function AddProduct() {
       isNaN(product.offerPrice) ||
       Number(product.offerPrice) <= 0
     ) {
-      newErrors.offerPrice = "Price must be a positive number";
+      newErrors.offerPrice = "Offer price must be a positive number";
+    } else if (
+      !newErrors.price &&
+      Number(product.offerPrice) > Number(product.price)
+    ) {
+      newErrors.offerPrice = "Offer price can't be more than the regular price";
     }
     if (!product.category) newErrors.category = "Category is required";
     if (!product.fit) newErrors.fit = "Fit is required";
@@ -138,10 +143,22 @@ export default function AddProduct() {
 
   const handleImageChange = (index, event) => {
     const file = event.target.files[0];
+    // Clear the input so picking the same file again still opens the cropper.
+    event.target.value = "";
     if (file) {
       setImage(URL.createObjectURL(file));
       setSelectedImageIndex(index);
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setCroppedAreaPixels(null);
     }
+  };
+
+  // Closes the crop dialog and frees the picked file's preview URL.
+  const closeCropper = () => {
+    if (image) URL.revokeObjectURL(image);
+    setImage(null);
+    setSelectedImageIndex(null);
   };
 
   const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
@@ -151,40 +168,35 @@ export default function AddProduct() {
   const saveCroppedImage = async () => {
     try {
       const croppedImageBlob = await getCroppedImg(image, croppedAreaPixels);
-      const croppedImageURL = URL.createObjectURL(croppedImageBlob);
 
-      const newImages = [...product.images];
-      newImages[selectedImageIndex] = croppedImageBlob;
-
-      setProduct({ ...product, images: newImages });
-      setImage(null);
-      setSelectedImageIndex(null);
+      setProduct((prev) => {
+        const newImages = [...prev.images];
+        newImages[selectedImageIndex] = croppedImageBlob;
+        return { ...prev, images: newImages };
+      });
+      closeCropper();
     } catch (error) {
       console.error("Error cropping image:", error);
+      toast.error("Couldn't crop the image. Please try again.");
     }
   };
 
+  // Uploads the cropped images in slot order. Throws if any upload fails, so
+  // the product is never created with an image silently missing.
   const uploadImagesToCloudinary = async () => {
-    const uploadPromises = product.images.map(async (file) => {
-      if (!file) return null;
-
+    const uploads = product.images.filter(Boolean).map(async (file) => {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("upload_preset", "cozway");
 
-      try {
-        const response = await axios.post(
-          "https://api.cloudinary.com/v1_1/dupo7yv88/image/upload",
-          formData
-        );
-        return response.data.secure_url;
-      } catch (error) {
-        console.error("Error uploading image:", error);
-        return null;
-      }
+      const response = await axios.post(
+        "https://api.cloudinary.com/v1_1/dupo7yv88/image/upload",
+        formData
+      );
+      return response.data.secure_url;
     });
 
-    return await Promise.all(uploadPromises);
+    return Promise.all(uploads);
   };
 
   const handleSubmit = async (e) => {
@@ -192,6 +204,11 @@ export default function AddProduct() {
 
     if (!validateForm()) {
       toast("Please correct the errors in the form");
+      return;
+    }
+
+    if (!product.images.some(Boolean)) {
+      toast.error("Add at least one image.");
       return;
     }
 
@@ -213,25 +230,26 @@ export default function AddProduct() {
       stock: Number(stock) || 0,
     }));
 
-    const imageUrls = await uploadImagesToCloudinary();
-    const filteredImages = imageUrls.filter((url) => url !== null);
-
-    if (filteredImages.length === 0) {
-      toast("Error uploading images");
+    let images;
+    try {
+      images = await uploadImagesToCloudinary();
+    } catch (error) {
+      console.error("Error uploading image:", error);
+      toast.error("An image failed to upload. Please try again.");
       setIsSubmitting(false);
       return;
     }
 
     const newProduct = {
-      name,
-      description,
+      name: name.trim(),
+      description: description.trim(),
       price: Number(price),
       offerPrice: Number(offerPrice),
       category,
       fit,
       sleeve,
       sizes: sizeArray,
-      images: filteredImages,
+      images,
     };
 
     try {
@@ -247,7 +265,7 @@ export default function AddProduct() {
       }
     } catch (error) {
       console.error("Error:", error);
-      toast.error("Error adding product.");
+      toast.error(error.response?.data?.message || "Error adding product.");
     } finally {
       setIsSubmitting(false);
     }
@@ -307,49 +325,69 @@ export default function AddProduct() {
             </div>
 
             <div className="space-y-4 mt-6">
-              <Input
-                placeholder="Type name here..."
-                label="Product Name"
-                name="name"
-                value={product.name}
-                onChange={handleChange}
-                error={errors.name}
-                maxLength={100}
-              />
+              <div className="space-y-2">
+                <Label htmlFor="product-name">Product Name</Label>
+                <Input
+                  id="product-name"
+                  placeholder="Type name here..."
+                  name="name"
+                  value={product.name}
+                  onChange={handleChange}
+                  maxLength={100}
+                />
+                {errors.name && (
+                  <p className="text-red-500 text-sm">{errors.name}</p>
+                )}
+              </div>
 
-              <Textarea
-                placeholder="Type description here..."
-                label="Description"
-                name="description"
-                value={product.description}
-                onChange={handleChange}
-                error={errors.description}
-                maxLength={500}
-              />
+              <div className="space-y-2">
+                <Label htmlFor="product-description">Description</Label>
+                <Textarea
+                  id="product-description"
+                  placeholder="Type description here..."
+                  name="description"
+                  value={product.description}
+                  onChange={handleChange}
+                  maxLength={500}
+                />
+                {errors.description && (
+                  <p className="text-red-500 text-sm">{errors.description}</p>
+                )}
+              </div>
 
-              <Input
-                placeholder="Price of product"
-                label="Price"
-                name="price"
-                value={product.price}
-                onChange={handleChange}
-                error={errors.price}
-                type="number"
-                min="0"
-                step="1"
-              />
+              <div className="space-y-2">
+                <Label htmlFor="product-price">Price</Label>
+                <Input
+                  id="product-price"
+                  placeholder="Price of product"
+                  name="price"
+                  value={product.price}
+                  onChange={handleChange}
+                  type="number"
+                  min="0"
+                  step="1"
+                />
+                {errors.price && (
+                  <p className="text-red-500 text-sm">{errors.price}</p>
+                )}
+              </div>
 
-              <Input
-                placeholder="Offer price of product"
-                label="Offer Price"
-                name="offerPrice"
-                value={product.offerPrice}
-                onChange={handleChange}
-                error={errors.offerPrice}
-                type="number"
-                min="0"
-                step="1"
-              />
+              <div className="space-y-2">
+                <Label htmlFor="product-offer-price">Offer Price</Label>
+                <Input
+                  id="product-offer-price"
+                  placeholder="Offer price of product"
+                  name="offerPrice"
+                  value={product.offerPrice}
+                  onChange={handleChange}
+                  type="number"
+                  min="0"
+                  step="1"
+                />
+                {errors.offerPrice && (
+                  <p className="text-red-500 text-sm">{errors.offerPrice}</p>
+                )}
+              </div>
             </div>
 
             <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -452,7 +490,7 @@ export default function AddProduct() {
                   variant="ghost"
                   size="icon"
                   className="absolute right-2 top-2"
-                  onClick={() => setImage(null)}
+                  onClick={closeCropper}
                 >
                   <X className="h-4 w-4" />
                 </Button>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import axiosInstance from "@/config/axiosConfig";
-import { Import, PlusCircle, Upload, Trash2 } from "lucide-react";
+import { PlusCircle, Upload, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +31,7 @@ export default function Banner() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [bannerToDelete, setBannerToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [newBanner, setNewBanner] = useState({
     image: null,
     heading: "",
@@ -86,6 +87,10 @@ export default function Banner() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!newBanner.image) {
+      toast.error("Please choose an image for the banner.");
+      return;
+    }
     setIsUploading(true);
     try {
       const imageUrl = await uploadImageToCloudinary();
@@ -120,6 +125,8 @@ export default function Banner() {
   };
 
   const handleDeleteConfirm = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
     try {
       await axiosInstance.delete(`/admin/banner/${bannerToDelete._id}`);
       fetchBanners();
@@ -128,7 +135,9 @@ export default function Banner() {
       toast.success("Banner deleted successfully.");
     } catch (error) {
       console.error("Error deleting banner:", error);
-      toast("Failed to delete banner. Please try again.");
+      toast.error("Failed to delete banner. Please try again.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -189,6 +198,11 @@ export default function Banner() {
                         <p className="text-xs text-gray-500">
                           SVG, PNG, JPG or GIF (MAX. 800x400px)
                         </p>
+                        {newBanner.image && (
+                          <p className="mt-2 text-sm font-medium text-gray-700">
+                            Selected: {newBanner.image.name}
+                          </p>
+                        )}
                       </div>
                       <input
                         id="image-upload"
@@ -281,8 +295,12 @@ export default function Banner() {
               >
                 Cancel
               </Button>
-              <Button variant="destructive" onClick={handleDeleteConfirm}>
-                Delete
+              <Button
+                variant="destructive"
+                onClick={handleDeleteConfirm}
+                disabled={isDeleting}
+              >
+                {isDeleting ? "Deleting..." : "Delete"}
               </Button>
             </DialogFooter>
           </DialogContent>

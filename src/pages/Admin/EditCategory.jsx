@@ -62,7 +62,8 @@ export default function EditCategory() {
         toast.error("Failed to update category. Please try again.");
       }
     } catch (error) {
-      toast.error("Error updating category.");
+      // 400 carries the reason, e.g. the name is already used by another category.
+      toast.error(error.response?.data?.message || "Error updating category.");
       console.error("Update error:", error);
     } finally {
       setSubmitting(false);

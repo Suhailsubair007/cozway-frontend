@@ -1,7 +1,6 @@
 /* eslint-disable react/prop-types */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, ChevronDown, PackageSearch, SlidersHorizontal, X } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
@@ -133,9 +132,10 @@ function FilterMenu({ title, count, onClear, wide = false, children }) {
 
 export default function ShopCatalog() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const shop = readShopState(searchParams);
-  const apiQuery = toApiQuery(shop);
-  const reduceMotion = useReducedMotion();
+  // Parsed once per URL change, not on every render.
+  const urlState = searchParams.toString();
+  const shop = useMemo(() => readShopState(new URLSearchParams(urlState)), [urlState]);
+  const apiQuery = useMemo(() => toApiQuery(shop), [shop]);
 
   const [result, setResult] = useState(EMPTY_RESULT);
   const [status, setStatus] = useState("loading"); // loading | ready | error
@@ -246,6 +246,7 @@ export default function ShopCatalog() {
     const top = resultsRef.current
       ? resultsRef.current.getBoundingClientRect().top + window.scrollY - HEADER_OFFSET
       : 0;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: Math.max(top, 0), behavior: reduceMotion ? "auto" : "smooth" });
   };
 
@@ -355,15 +356,16 @@ export default function ShopCatalog() {
           aria-busy={loading}
           className={cn("transition-opacity duration-200", loading && "opacity-60")}
         >
+          {/* A CSS fade-in per new card (no JS animation per card); the first
+              row's photos load straight away. */}
           {result.products.map((product, index) => (
-            <motion.li
+            <li
               key={product.id}
-              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, ease: "easeOut", delay: Math.min(index, 8) * 0.03 }}
+              className="duration-300 animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
+              style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
             >
-              <ProductCard product={product} showCategory />
-            </motion.li>
+              <ProductCard product={product} showCategory priority={index < 4} />
+            </li>
           ))}
         </ProductGrid>
         <ShopPagination

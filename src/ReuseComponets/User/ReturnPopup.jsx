@@ -1,4 +1,5 @@
-import React, { useState } from "react"
+/* eslint-disable react/prop-types */
+import { useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -15,17 +16,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Send } from 'lucide-react'
+import { Loader2, Send } from 'lucide-react'
 
 export default function ReturnPopup({ open, onOpenChange, onSubmit }) {
   const [reason, setReason] = useState("")
   const [comments, setComments] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (e) => {
+  // onSubmit resolves to false when the request failed: then the form keeps
+  // what the customer typed so they can try again.
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    onSubmit(reason, comments)
-    setReason("")
-    setComments("")
+    if (!reason || submitting) return
+    setSubmitting(true)
+    try {
+      const ok = await onSubmit(reason, comments)
+      if (ok !== false) {
+        setReason("")
+        setComments("")
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -67,8 +79,17 @@ export default function ReturnPopup({ open, onOpenChange, onSubmit }) {
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/90">
-              <Send className="mr-2 h-4 w-4" /> Submit Return Request
+            <Button
+              type="submit"
+              disabled={!reason || submitting}
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {submitting ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Send className="mr-2 h-4 w-4" />
+              )}
+              Submit Return Request
             </Button>
           </div>
         </form>

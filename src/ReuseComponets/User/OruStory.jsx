@@ -103,6 +103,9 @@ export default function OurStory() {
                   alt={image.alt}
                   className="aspect-[3/4] h-full w-full object-cover"
                   loading={i === 0 ? "eager" : "lazy"}
+                  // eslint-disable-next-line react/no-unknown-property -- React 18 passes only the lowercase attribute through
+                  fetchpriority={i === 0 ? "high" : "auto"}
+                  decoding="async"
                 />
               </div>
             ))}

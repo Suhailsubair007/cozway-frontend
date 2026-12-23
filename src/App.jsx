@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import {
   BrowserRouter as Router,
   Route,
@@ -6,11 +6,15 @@ import {
   useLocation,
 } from "react-router-dom";
 import { Toaster } from "sonner";
-import AdminRoute from "./Routeing/AdminRoute";
 import UserRoute from "./Routeing/UserRoute";
-import AdminLogin from "./pages/Admin/AdminLogin";
 import AdminProtect from "./Routeing/Protected_Routing/admin/adminProtect";
 import AdminLoginProtect from "./Routeing/Protected_Routing/admin/adminLoginProtect";
+
+// The admin panel's code downloads only when an admin page is opened, so
+// shoppers never download it.
+const AdminRoute = lazy(() => import("./Routeing/AdminRoute"));
+const AdminLogin = lazy(() => import("./pages/Admin/AdminLogin"));
+const adminFallback = <div className="min-h-screen bg-background" aria-busy="true" />;
 
 // One toaster for the whole admin area, kept outside the route guards so a
 // toast survives the switch between the login page and the admin pages (e.g.
@@ -32,13 +36,17 @@ const AdminChrome = () => {
 
 const App = () => {
   return (
-    <Router>
+    // v7_startTransition: while the next page's code loads, the current page
+    // stays on screen instead of being swapped for a loading placeholder.
+    <Router future={{ v7_startTransition: true }}>
       <Routes>
         <Route
           path="/admin"
           element={
             <AdminLoginProtect>
-              <AdminLogin />
+              <Suspense fallback={adminFallback}>
+                <AdminLogin />
+              </Suspense>
             </AdminLoginProtect>
           }
         />
@@ -46,7 +54,9 @@ const App = () => {
           path="/admin/*"
           element={
             <AdminProtect>
-              <AdminRoute />
+              <Suspense fallback={adminFallback}>
+                <AdminRoute />
+              </Suspense>
             </AdminProtect>
           }
         />

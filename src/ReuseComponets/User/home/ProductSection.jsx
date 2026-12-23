@@ -23,23 +23,22 @@ export default function ProductSection({
   const [products, setProducts] = useState([]);
   const [status, setStatus] = useState("loading");
 
+  // Leaving the page cancels the request instead of letting it finish unused.
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     axiosInstance
-      .get(endpoint)
+      .get(endpoint, { signal: controller.signal })
       .then((response) => {
-        if (cancelled) return;
         const list = Array.isArray(response.data) ? response.data : [];
         setProducts(list.slice(0, limit).map(normalizeProduct));
         setStatus("ready");
       })
       .catch((error) => {
+        if (controller.signal.aborted) return;
         console.error(`Error fetching ${endpoint}:`, error);
-        if (!cancelled) setStatus("error");
+        setStatus("error");
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [endpoint, limit]);
 
   if (status !== "loading" && products.length === 0) return null;

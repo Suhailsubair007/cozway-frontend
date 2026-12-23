@@ -1,8 +1,7 @@
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+/* eslint-disable react/prop-types */
+import { motion } from "framer-motion";
 import {
   Check,
-  Package,
   MapPin,
   Phone,
   CreditCard,
@@ -20,25 +19,25 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 
-export default function Component({ order, onClose }) {
-
-  const [isVisible, setIsVisible] = useState(true);
+// Shown over the checkout once an order is placed. CheckoutPage mounts it only
+// while it's open, so it has no visibility state of its own.
+export default function OrderConfirmModal({ order }) {
   const navigate = useNavigate();
 
-
-
-  if (!isVisible) return null;
-
   return (
-    <AnimatePresence>
       <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.2 }}
+          className="w-full max-w-[600px]"
         >
-          <Card className="w-[600px] max-h-[900vh] flex flex-col">
+          <Card
+            role="dialog"
+            aria-modal="true"
+            aria-label="Order placed"
+            className="w-full max-h-[90vh] flex flex-col"
+          >
             <CardHeader className="text-center py-4 space-y-2">
               <motion.div
                 initial={{ scale: 0 }}
@@ -151,7 +150,8 @@ export default function Component({ order, onClose }) {
                   <Separator className="my-1" />
                   <div className="flex justify-between font-semibold">
                     <span>Total Amount</span>
-                    <span>₹{order?.total_amount}</span>
+                    {/* total_amount is the price before discounts. */}
+                    <span>₹{order?.total_price_with_discount ?? order?.total_amount}</span>
                   </div>
                 </div>
               </motion.div>
@@ -171,6 +171,5 @@ export default function Component({ order, onClose }) {
           </Card>
         </motion.div>
       </div>
-    </AnimatePresence>
   );
 }

@@ -1,20 +1,27 @@
-import React, { Suspense, lazy } from "react";
+import { lazy, useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
 import UserLoginProtect from "./Protected_Routing/user/UserLoginProtect";
 import UserPrivate from "./Protected_Routing/user/UserPrivate";
-import { LoadingSpinner } from "@/ReuseComponets/User/LoadingSpinner";
+import StoreLayout, {
+  AuthPagesLayout,
+  ScrollToTop,
+} from "@/ReuseComponets/User/StoreLayout";
 
-// Lazy load components
+// Every page's code is downloaded the first time it's opened.
+const loadShop = () => import("@/pages/User/HomePage/MainShoppingPage");
+const loadProduct = () => import("@/pages/User/HomePage/PurchasePage");
+const loadCart = () => import("@/pages/User/HomePage/CartPage");
+
 const Landing = lazy(() => import("../pages/User/HomePage/Landing"));
 const Login = lazy(() => import("../pages/User/login/Login"));
 const Signup = lazy(() => import("../pages/User/login/Signup"));
-const PurchasePage = lazy(() => import("@/pages/User/HomePage/PurchasePage"));
-const MainShoppingPage = lazy(() => import("@/pages/User/HomePage/MainShoppingPage"));
+const PurchasePage = lazy(loadProduct);
+const MainShoppingPage = lazy(loadShop);
 const ProfilePage = lazy(() => import("@/pages/User/ProfilePage"));
 const ProfileUpdate = lazy(() => import("@/ReuseComponets/User/ProfileUpdate"));
 const Address = lazy(() => import("@/ReuseComponets/User/Address"));
-const CartPage = lazy(() => import("@/pages/User/HomePage/CartPage"));
+const CartPage = lazy(loadCart);
 const Checkout = lazy(() => import("@/pages/User/Checkout"));
 const Order_details = lazy(() => import("@/pages/User/Order_details"));
 const MyOrders = lazy(() => import("@/ReuseComponets/User/MyOrder"));
@@ -29,126 +36,67 @@ const StoryPage = lazy(() => import("@/pages/User/HomePage/StoryPage"));
 const ContactUsPage = lazy(() => import("@/pages/User/HomePage/ContactUsPage"));
 const NotFound = lazy(() => import("@/pages/User/404"));
 
+// Once the browser is idle after the first page, fetch the code for the
+// pages shoppers open next (shop, product, cart), so going to them doesn't
+// wait on the network. A failed prefetch is harmless: the page loads on click.
+function usePrefetchLikelyPages() {
+  useEffect(() => {
+    const prefetch = () => {
+      for (const load of [loadShop, loadProduct, loadCart]) load().catch(() => {});
+    };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(prefetch, 3000);
+    return () => window.clearTimeout(id);
+  }, []);
+}
+
+const loggedInOnly = (page) => <UserPrivate>{page}</UserPrivate>;
+const loggedOutOnly = (page) => <UserLoginProtect>{page}</UserLoginProtect>;
 
 const UserRoute = () => {
+  usePrefetchLikelyPages();
+
   return (
     <>
-     <Suspense fallback={<LoadingSpinner />}>
+      <ScrollToTop />
       <Routes>
-        {/* Public route */}
+        {/* Store pages: one header and footer that stay put (StoreLayout). */}
+        <Route element={<StoreLayout />}>
+          <Route path="/" element={<Landing />} />
+          <Route path="/story" element={<StoryPage />} />
+          <Route path="/contact" element={<ContactUsPage />} />
 
-        <Route path="/" element={<Landing />} />
-        <Route path="/story" element={<StoryPage />} />
-        <Route path="/contact" element={<ContactUsPage/>} />
-        <Route path="/*" element={<NotFound/>} />
+          <Route path="/shop" element={loggedInOnly(<MainShoppingPage />)} />
+          <Route path="/product/:id" element={loggedInOnly(<PurchasePage />)} />
+          <Route path="/cart" element={loggedInOnly(<CartPage />)} />
+          <Route path="/wishlist" element={loggedInOnly(<WishlistPage />)} />
+          <Route path="/checkout" element={loggedInOnly(<Checkout />)} />
+          <Route path="/orders/:id" element={loggedInOnly(<Order_details />)} />
 
+          <Route path="/profile" element={loggedInOnly(<ProfilePage />)}>
+            <Route index element={<ProfileUpdate />} />
+            <Route path="delivery-address" element={<Address />} />
+            <Route path="orders" element={<MyOrders />} />
+            <Route path="wallet" element={<UserWallet />} />
+            <Route path="coupons" element={<DisplayCoupens />} />
+            <Route path="change-password" element={<ChangePassword />} />
+            <Route path="referal" element={<ReferralCode />} />
+          </Route>
 
-        {/* Login routes */}
-        <Route
-          path="/login"
-          element={
-            <UserLoginProtect>
-              <Login />
-            </UserLoginProtect>
-          }
-        />
-        <Route
-          path="/forgotPassword"
-          element={
-            <UserLoginProtect>
-              <ForgotPassword />
-            </UserLoginProtect>
-          }
-        />
-        <Route
-          path="/reset-password"
-          element={
-            <UserLoginProtect>
-              <ResetPassword />
-            </UserLoginProtect>
-          }
-        />
-        <Route
-          path="/signup"
-          element={
-            <UserLoginProtect>
-              <Signup />
-            </UserLoginProtect>
-          }
-        />
+          <Route path="*" element={<NotFound />} />
+        </Route>
 
-        {/* Protected product route */}
-        <Route
-          path="/product/:id"
-          element={
-            <UserPrivate>
-              <PurchasePage />
-            </UserPrivate>
-          }
-        />
-
-        <Route
-          path="/cart"
-          element={
-            <UserPrivate>
-              <CartPage />
-            </UserPrivate>
-          }
-        />
-
-        {/* Protected shop route */}
-        <Route
-          path="/shop"
-          element={
-            <UserPrivate>
-              <MainShoppingPage />
-            </UserPrivate>
-          }
-        />
-        <Route
-          path="/wishlist"
-          element={
-            <UserPrivate>
-              <WishlistPage />
-            </UserPrivate>
-          }
-        />
-        <Route
-          path="/checkout"
-          element={
-            <UserPrivate>
-              <Checkout />
-            </UserPrivate>
-          }
-        />
-        <Route
-          path="/orders/:id"
-          element={
-            <UserPrivate>
-              <Order_details />
-            </UserPrivate>
-          }
-        />
-
-        {/* Protected profile routes */}
-        <Route
-          path="/profile"
-          element={
-            <UserPrivate>
-              <ProfilePage />
-            </UserPrivate>
-          }
-        >
-          <Route index element={<ProfileUpdate />} />
-          <Route path="delivery-address" element={<Address />} />
-          <Route path="orders" element={<MyOrders />} />
-          <Route path="wallet" element={<UserWallet />} />
-          <Route path="coupons" element={<DisplayCoupens />} />
-          <Route path="change-password" element={<ChangePassword />} />
-          <Route path="referal" element={<ReferralCode />} />
+        {/* Login pages: their own full-page layout, no site header. */}
+        <Route element={<AuthPagesLayout />}>
+          <Route path="/login" element={loggedOutOnly(<Login />)} />
+          <Route path="/signup" element={loggedOutOnly(<Signup />)} />
+          <Route path="/forgotPassword" element={loggedOutOnly(<ForgotPassword />)} />
+          <Route path="/reset-password" element={loggedOutOnly(<ResetPassword />)} />
         </Route>
       </Routes>
-      </Suspense>
       <Toaster richColors position="bottom-center" />
     </>
   );

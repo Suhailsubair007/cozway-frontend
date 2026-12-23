@@ -1,19 +1,13 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
-import {
-  Heart,
-  LogOut,
-  Menu,
-  ShoppingBag,
-  ShoppingCart,
-  User,
-  Wallet,
-} from "lucide-react";
+import { Heart, LogOut, Menu, Package, ShoppingBag, User, Wallet } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { logoutUser } from "../../redux/UserSlice";
 import { cn } from "@/lib/utils";
+import { COUNTS_CHANGED } from "@/utils/storeEvents";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
 import HeaderSearch from "@/ReuseComponets/User/HeaderSearch";
 import { Button } from "@/components/ui/button";
@@ -45,16 +39,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+// The logo is the way home on wide screens; the phone menu lists Home too.
 const NAV_LINKS = [
-  { to: "/", label: "Home", end: true },
   { to: "/shop", label: "Shop" },
   { to: "/story", label: "Our story" },
   { to: "/contact", label: "Contact" },
 ];
+const MOBILE_NAV_LINKS = [{ to: "/", label: "Home", end: true }, ...NAV_LINKS];
 
 const ACCOUNT_LINKS = [
   { to: "/profile", label: "My account", icon: User },
-  { to: "/profile/orders", label: "My orders", icon: ShoppingBag },
+  { to: "/profile/orders", label: "My orders", icon: Package },
   { to: "/profile/wallet", label: "Wallet", icon: Wallet },
 ];
 
@@ -100,19 +95,32 @@ export default function Header() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
+  // Badge counts: fetched on load and again whenever a page changes the cart
+  // or wishlist (notifyCountsChanged in utils/storeEvents). The header stays
+  // mounted across pages (StoreLayout), so this runs once per login, and the
+  // counts reset on logout so the next account never shows the last one's.
   useEffect(() => {
-    if (!user?.id) return;
-    axiosInstance
-      .get(`/users/cartLength/${user.id}`)
-      .then((response) => setCartCount(response.data.productCount ?? 0))
-      .catch((error) => console.error("Error fetching cart:", error));
-    axiosInstance
-      .get(`/users/wishlist/length/${user.id}`)
-      .then((response) => setWishlistCount(response.data.wishlist_length ?? 0))
-      .catch((error) => {
-        if (error.response?.status === 404) setWishlistCount(0);
-        else console.error("Error fetching wishlist:", error);
-      });
+    if (!user?.id) {
+      setCartCount(0);
+      setWishlistCount(0);
+      return undefined;
+    }
+    const refreshCounts = () => {
+      axiosInstance
+        .get(`/users/cartLength/${user.id}`)
+        .then((response) => setCartCount(response.data.productCount ?? 0))
+        .catch((error) => console.error("Error fetching cart:", error));
+      axiosInstance
+        .get(`/users/wishlist/length/${user.id}`)
+        .then((response) => setWishlistCount(response.data.wishlist_length ?? 0))
+        .catch((error) => {
+          if (error.response?.status === 404) setWishlistCount(0);
+          else console.error("Error fetching wishlist:", error);
+        });
+    };
+    refreshCounts();
+    window.addEventListener(COUNTS_CHANGED, refreshCounts);
+    return () => window.removeEventListener(COUNTS_CHANGED, refreshCounts);
   }, [user?.id]);
 
   const handleLogout = async () => {
@@ -120,7 +128,6 @@ export default function Header() {
       const response = await axiosInstance.post("/users/logout");
       if (response.status === 200) {
         dispatch(logoutUser());
-        localStorage.removeItem("userInfo");
         navigate("/");
         toast.success("You're logged out.");
       } else {
@@ -136,206 +143,235 @@ export default function Header() {
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/80">
-      <div className="container mx-auto flex h-16 items-center gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Logo */}
-        <Link to="/" className={cn("shrink-0 rounded-md", focusRing)} aria-label="Cozway home">
-          <BrandLogo />
-        </Link>
-
-        {/* Desktop navigation */}
-        <nav aria-label="Main" className="mx-auto hidden items-center gap-8 md:flex">
-          {NAV_LINKS.map(({ to, label, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                cn(
-                  "relative rounded-sm py-1 text-sm font-medium transition-colors hover:text-foreground",
-                  "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity",
-                  isActive
-                    ? "text-foreground after:opacity-100"
-                    : "text-muted-foreground after:opacity-0",
-                  focusRing
-                )
-              }
-            >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Actions */}
-        <div className="ml-auto flex items-center gap-1 md:ml-0">
-          <HeaderSearch />
-          <IconLink
-            to="/wishlist"
-            label="Wishlist"
-            count={user ? wishlistCount : 0}
-            className="hidden md:inline-flex"
+    <>
+      {/* Announcement bar. It scrolls away; the navbar below stays at the top. */}
+      <div className="bg-neutral-950 text-white">
+        <p className="container mx-auto flex h-9 items-center justify-center gap-1.5 px-4 text-center text-xs sm:px-6 lg:px-8">
+          Free delivery on every order.
+          <Link
+            to="/shop"
+            className="rounded-sm font-medium underline underline-offset-4 transition-colors hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
-            <Heart className="h-5 w-5" aria-hidden="true" />
-          </IconLink>
-          <IconLink to="/cart" label="Cart" count={user ? cartCount : 0}>
-            <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-          </IconLink>
+            Shop now
+          </Link>
+        </p>
+      </div>
 
-          {user ? (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
+      <header className="sticky top-0 z-50 w-full border-b bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+        {/* Three zones, so the middle one sits in the true centre of the page. */}
+        <div className="container mx-auto grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Left: menu button on phones, logo from tablets up */}
+          <div className="flex items-center justify-self-start">
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Account menu"
+                  aria-label="Open menu"
                   className={cn(
-                    "inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-muted",
+                    "-ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-foreground md:hidden",
                     focusRing
                   )}
                 >
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback className="bg-neutral-900 text-sm font-medium text-white">
-                      {initial}
-                    </AvatarFallback>
-                  </Avatar>
+                  <Menu className="h-5 w-5" aria-hidden="true" />
                 </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" align="end" sideOffset={8}>
-                <DropdownMenuLabel className="font-normal">
-                  <p className="truncate text-sm font-medium">{user.name}</p>
-                  {user.email && (
-                    <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-                  )}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {ACCOUNT_LINKS.map(({ to, label, icon: Icon }) => (
-                  <DropdownMenuItem key={to} asChild className="cursor-pointer">
-                    <Link to={to}>
-                      <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
-                      {label}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="cursor-pointer"
-                  onSelect={() => setLogoutOpen(true)}
-                >
-                  <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Log out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <>
-              <IconLink to="/login" label="Log in" className="sm:hidden">
-                <User className="h-5 w-5" aria-hidden="true" />
-              </IconLink>
-              <Button asChild size="sm" className="ml-2 hidden h-9 rounded-full px-5 sm:inline-flex">
-                <Link to="/login">Log in</Link>
-              </Button>
-            </>
-          )}
+              </SheetTrigger>
+              <SheetContent side="left" className="flex w-[300px] flex-col gap-0 p-0 sm:w-[340px]">
+                <SheetHeader className="border-b px-5 py-4 text-left">
+                  <SheetTitle className="text-base">Menu</SheetTitle>
+                  <SheetDescription className="sr-only">Site navigation</SheetDescription>
+                </SheetHeader>
 
-          {/* Mobile menu */}
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger asChild>
-              <button
-                type="button"
-                aria-label="Open menu"
-                className={cn(
-                  "inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-foreground md:hidden",
-                  focusRing
-                )}
-              >
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </SheetTrigger>
-            <SheetContent side="right" className="flex w-[300px] flex-col gap-0 p-0 sm:w-[340px]">
-              <SheetHeader className="border-b px-5 py-4 text-left">
-                <SheetTitle className="text-base">Menu</SheetTitle>
-                <SheetDescription className="sr-only">Site navigation</SheetDescription>
-              </SheetHeader>
+                <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-3 py-3">
+                  <ul className="space-y-1">
+                    {MOBILE_NAV_LINKS.map(({ to, label, end }) => (
+                      <li key={to}>
+                        <NavLink
+                          to={to}
+                          end={end}
+                          onClick={closeMenu}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex h-11 items-center rounded-lg px-3 text-[15px] font-medium transition-colors hover:bg-muted",
+                              isActive ? "bg-muted text-foreground" : "text-foreground/80",
+                              focusRing
+                            )
+                          }
+                        >
+                          {label}
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
 
-              <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-3 py-3">
-                <ul className="space-y-1">
-                  {NAV_LINKS.map(({ to, label, end }) => (
-                    <li key={to}>
-                      <NavLink
-                        to={to}
-                        end={end}
-                        onClick={closeMenu}
-                        className={({ isActive }) =>
-                          cn(
-                            "flex h-11 items-center rounded-lg px-3 text-[15px] font-medium transition-colors hover:bg-muted",
-                            isActive ? "bg-muted text-foreground" : "text-foreground/80",
+                  <div className="my-3 border-t" />
+
+                  <ul className="space-y-1">
+                    {[
+                      { to: "/wishlist", label: "Wishlist", icon: Heart, count: user ? wishlistCount : 0 },
+                      { to: "/cart", label: "Cart", icon: ShoppingBag, count: user ? cartCount : 0 },
+                      ...(user ? ACCOUNT_LINKS : []),
+                    ].map(({ to, label, icon: Icon, count }) => (
+                      <li key={to}>
+                        <Link
+                          to={to}
+                          onClick={closeMenu}
+                          className={cn(
+                            "flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-foreground/80 transition-colors hover:bg-muted hover:text-foreground",
                             focusRing
-                          )
-                        }
+                          )}
+                        >
+                          <Icon className="h-5 w-5" aria-hidden="true" />
+                          <span className="flex-1">{label}</span>
+                          {count > 0 && (
+                            <span className="rounded-full bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white">
+                              {count}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+
+                <div className="border-t p-4">
+                  {user ? (
+                    <>
+                      <div className="mb-3 min-w-0 px-1">
+                        <p className="truncate text-sm font-medium">{user.name}</p>
+                        {user.email && (
+                          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                        )}
+                      </div>
+                      <Button
+                        variant="outline"
+                        className="w-full rounded-full"
+                        onClick={() => {
+                          closeMenu();
+                          setLogoutOpen(true);
+                        }}
                       >
+                        <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Log out
+                      </Button>
+                    </>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button asChild variant="outline" className="rounded-full">
+                        <Link to="/signup" onClick={closeMenu}>Sign up</Link>
+                      </Button>
+                      <Button asChild className="rounded-full">
+                        <Link to="/login" onClick={closeMenu}>Log in</Link>
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
+
+            <Link
+              to="/"
+              className={cn("hidden shrink-0 rounded-md md:block", focusRing)}
+              aria-label="Cozway home"
+            >
+              <BrandLogo />
+            </Link>
+          </div>
+
+          {/* Centre: logo on phones, main links from tablets up */}
+          <div className="min-w-0 justify-self-center">
+            <Link to="/" className={cn("block rounded-md md:hidden", focusRing)} aria-label="Cozway home">
+              <BrandLogo />
+            </Link>
+            <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+              {NAV_LINKS.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(
+                      "relative rounded-sm py-1 text-sm font-medium transition-colors hover:text-foreground",
+                      "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity",
+                      isActive
+                        ? "text-foreground after:opacity-100"
+                        : "text-muted-foreground after:opacity-0",
+                      focusRing
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          {/* Right: search, wishlist, cart and account. On phones the
+              wishlist and account live in the menu. */}
+          <div className="-mr-2 flex items-center gap-0.5 justify-self-end md:mr-0">
+            <HeaderSearch />
+            <IconLink
+              to="/wishlist"
+              label="Wishlist"
+              count={user ? wishlistCount : 0}
+              className="hidden md:inline-flex"
+            >
+              <Heart className="h-5 w-5" aria-hidden="true" />
+            </IconLink>
+            <IconLink to="/cart" label="Cart" count={user ? cartCount : 0}>
+              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+            </IconLink>
+
+            {user ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Account menu"
+                    className={cn(
+                      "ml-1 hidden h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-muted md:inline-flex",
+                      focusRing
+                    )}
+                  >
+                    <Avatar className="h-8 w-8">
+                      <AvatarFallback className="bg-neutral-900 text-sm font-medium text-white">
+                        {initial}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56" align="end" sideOffset={8}>
+                  <DropdownMenuLabel className="font-normal">
+                    <p className="truncate text-sm font-medium">{user.name}</p>
+                    {user.email && (
+                      <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {ACCOUNT_LINKS.map(({ to, label, icon: Icon }) => (
+                    <DropdownMenuItem key={to} asChild className="cursor-pointer">
+                      <Link to={to}>
+                        <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
                         {label}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="my-3 border-t" />
-
-                <ul className="space-y-1">
-                  {[
-                    { to: "/wishlist", label: "Wishlist", icon: Heart, count: user ? wishlistCount : 0 },
-                    { to: "/cart", label: "Cart", icon: ShoppingCart, count: user ? cartCount : 0 },
-                    ...(user ? ACCOUNT_LINKS : []),
-                  ].map(({ to, label, icon: Icon, count }) => (
-                    <li key={to}>
-                      <Link
-                        to={to}
-                        onClick={closeMenu}
-                        className={cn(
-                          "flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-foreground/80 transition-colors hover:bg-muted hover:text-foreground",
-                          focusRing
-                        )}
-                      >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                        <span className="flex-1">{label}</span>
-                        {count > 0 && (
-                          <span className="rounded-full bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white">
-                            {count}
-                          </span>
-                        )}
                       </Link>
-                    </li>
+                    </DropdownMenuItem>
                   ))}
-                </ul>
-              </nav>
-
-              <div className="border-t p-4">
-                {user ? (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => {
-                      closeMenu();
-                      setLogoutOpen(true);
-                    }}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onSelect={() => setLogoutOpen(true)}
                   >
                     <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
                     Log out
-                  </Button>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button asChild variant="outline">
-                      <Link to="/signup" onClick={closeMenu}>Sign up</Link>
-                    </Button>
-                    <Button asChild>
-                      <Link to="/login" onClick={closeMenu}>Log in</Link>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </SheetContent>
-          </Sheet>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <IconLink to="/login" label="Log in" className="hidden md:inline-flex">
+                <User className="h-5 w-5" aria-hidden="true" />
+              </IconLink>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
       <AlertDialog open={logoutOpen} onOpenChange={setLogoutOpen}>
         <AlertDialogContent>
@@ -351,6 +387,6 @@ export default function Header() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </header>
+    </>
   );
 }

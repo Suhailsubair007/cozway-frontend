@@ -1,78 +1,108 @@
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Gift, Copy, CheckCircle, Shirt } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, Check, Copy, Gift } from "lucide-react";
+import { toast } from "sonner";
 import axiosInstance from "@/config/axiosConfig";
+import { Button } from "@/components/ui/button";
+import AccountSection from "@/ReuseComponets/User/AccountSection";
+import EmptyState from "@/ReuseComponets/User/EmptyState";
 
+// The amount the backend credits to both wallets (offerController).
+const REFERRAL_BONUS = "₹200";
+const COPIED_FOR = 2500;
 
 export default function ReferralCode() {
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState("loading"); // loading | ready | error
   const [copied, setCopied] = useState(false);
-  const [referralCode, setRefferalCode] = useState("");
-  const referralBonus = 200;
-  const quote = "Dress to impress, refer with finesse.";
+  const copiedTimer = useRef(null);
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(referralCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  useEffect(() => {
-    const fetchRefferalCode = async () => {
-      try {
-        const responce = await axiosInstance.get(`/users/refferalCode`);
-        setRefferalCode(responce.data.referralCode);
-      } catch (error) {
-        console.error(error);
-      }
-    };
-    fetchRefferalCode();
+  const loadCode = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const { data } = await axiosInstance.get("/users/refferalCode");
+      setCode(data.referralCode ?? "");
+      setStatus("ready");
+    } catch (error) {
+      console.error("Error fetching referral code:", error);
+      setStatus("error");
+    }
   }, []);
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-blue-50 to-white dark:from-gray-900 dark:to-gray-800 p-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400">
-            <Shirt className="w-8 h-8" />
-            Your Referral Code
-          </h1>
+  useEffect(() => {
+    loadCode();
+  }, [loadCode]);
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FOR);
+    } catch {
+      toast.error("Couldn't copy the code. Please copy it by hand.");
+    }
+  };
+
+  let content;
+  if (status === "error") {
+    content = (
+      <EmptyState
+        icon={AlertCircle}
+        title="We couldn't load your referral code"
+        actions={
+          <Button variant="outline" className="h-10 rounded-full px-5" onClick={loadCode}>
+            Try again
+          </Button>
+        }
+      >
+        Check your connection and try again.
+      </EmptyState>
+    );
+  } else {
+    content = (
+      <div className="max-w-lg">
+        <div className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white">
+            <Gift className="h-4 w-4 text-foreground/70" aria-hidden="true" />
+          </span>
+          <p className="text-sm text-foreground">
+            When a friend signs up and enters your code, you both get{" "}
+            <span className="font-semibold">{REFERRAL_BONUS}</span> in your wallets.
+          </p>
         </div>
-        <div className="bg-white dark:bg-gray-800 p-8 rounded-lg shadow-lg space-y-6">
-          <div className="bg-blue-100 dark:bg-blue-900 p-6 rounded-lg text-center">
-            <p className="text-4xl font-mono font-bold text-blue-600 dark:text-blue-400">
-              {referralCode}
-            </p>
-          </div>
-          <div className="flex justify-center">
+
+        <p className="mt-6 text-sm font-medium text-foreground">Your code</p>
+        {status === "loading" ? (
+          <div className="mt-2 h-14 animate-pulse rounded-xl bg-muted" aria-hidden="true" />
+        ) : (
+          <div className="mt-2 flex h-14 items-center justify-between gap-3 rounded-xl border border-dashed px-4">
+            <code className="truncate font-mono text-xl font-semibold tracking-widest text-foreground">
+              {code || "—"}
+            </code>
             <Button
-              onClick={copyToClipboard}
-              className="flex items-center gap-2 text-lg px-6 py-3"
-              variant={copied ? "outline" : "default"}
+              variant="outline"
+              className="h-9 shrink-0 rounded-full px-4"
+              onClick={copyCode}
+              disabled={!code}
             >
               {copied ? (
-                <>
-                  <CheckCircle className="w-6 h-6" />
-                  Copied!
-                </>
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
               ) : (
-                <>
-                  <Copy className="w-6 h-6" />
-                  Copy Code
-                </>
+                <Copy className="mr-1.5 h-4 w-4" aria-hidden="true" />
               )}
+              {copied ? "Copied" : "Copy"}
             </Button>
           </div>
-          <div className="text-center text-lg text-gray-600 dark:text-gray-400">
-            <p className="flex items-center justify-center gap-2">
-              <Gift className="w-6 h-6 text-green-500" />
-              Referral Bonus: ₹{referralBonus}
-            </p>
-          </div>
-          <div className="text-center italic text-xl text-gray-700 dark:text-gray-300">
-            "{quote}"
-          </div>
-        </div>
+        )}
       </div>
-    </div>
+    );
+  }
+
+  return (
+    <AccountSection title="Refer a friend" description="Share your code and earn wallet money.">
+      {content}
+    </AccountSection>
   );
 }

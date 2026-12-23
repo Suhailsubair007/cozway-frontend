@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { saveAs } from "file-saver";
 import ReturnPopup from "./ReturnPopup";
-import { LoadingSpinner } from "./LoadingSpinner";
 import {
   ChevronRight,
   Home,
+  Loader2,
   Package,
   CreditCard,
   FileText,
@@ -14,6 +13,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -31,6 +31,57 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+const breadcrumbLink = "hover:text-foreground transition-colors";
+
+// Same sections and sizes as the loaded page, so nothing jumps when the order
+// arrives.
+function OrderDetailSkeleton() {
+  return (
+    <div
+      className="container mx-auto py-10 px-4 sm:px-6 lg:px-8"
+      aria-busy="true"
+      aria-label="Loading order"
+    >
+      <Skeleton className="h-5 w-72 max-w-full mb-6" />
+      <Skeleton className="h-9 w-56 mb-8" />
+      <div className="bg-muted/50 rounded-lg p-6 mb-8">
+        <div className="flex justify-between items-center mb-4">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-6 w-48" />
+          </div>
+          <Skeleton className="h-10 w-28" />
+        </div>
+        <Skeleton className="h-px w-full my-4" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-3">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <Skeleton className="h-8 w-40 mb-4" />
+      <div className="h-[400px] rounded-md border p-4 space-y-6">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-start gap-4 pb-4">
+            <Skeleton className="h-20 w-20 shrink-0 rounded-lg" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-5 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-5 w-16" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function OrderDetail() {
   const { id } = useParams();
   const userId = useSelector((state) => state.user.userInfo.id);
@@ -40,25 +91,46 @@ export default function OrderDetail() {
   const [returningProductId, setReturningProductId] = useState(null);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [error, setError] = useState(null);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const cancelling = useRef(false);
 
+  const loadOrder = useCallback(
+    async (signal) => {
+      const response = await axiosInstance.get(`/users/order/${id}`, { signal });
+      return response.data.order;
+    },
+    [id]
+  );
+
+  // First load (and a new order id): skeleton until the order arrives. A
+  // newer request cancels the older one.
   useEffect(() => {
-    fetchOrderDetail();
-  }, [id]);
+    const controller = new AbortController();
+    setIsLoading(true);
+    setError(null);
+    loadOrder(controller.signal)
+      .then((order) => setOrderData(order))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.error("Error fetching order:", err);
+        setError(
+          err.response?.status === 404
+            ? "We couldn't find this order."
+            : "Failed to fetch order details"
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, [loadOrder]);
 
-  const fetchOrderDetail = async () => {
+  // After a cancel or return: refresh in place, without the skeleton.
+  const refreshOrder = async () => {
     try {
-      setIsLoading(true);
-      const response = await axiosInstance.get(`/users/order/${id}`);
-      setOrderData(response.data.order);
-      setError(null);
-    } catch (error) {
-      console.error("Error fetching order:", error);
-      setError("Failed to fetch order details");
-      if (error.response) {
-        toast.error(error.response.data.message);
-      }
-    } finally {
-      setIsLoading(false);
+      setOrderData(await loadOrder());
+    } catch (err) {
+      console.error("Error refreshing order:", err);
     }
   };
 
@@ -67,24 +139,26 @@ export default function OrderDetail() {
   };
 
   const confirmCancel = async () => {
+    if (cancelling.current) return;
+    cancelling.current = true;
+    const productId = cancelProductId;
     try {
       const response = await axiosInstance.patch(
-        `users/order/${id}/cancel/${cancelProductId}`,
+        `/users/order/${id}/cancel/${productId}`,
         { userId }
       );
       if (response.status === 200) {
-        fetchOrderDetail();
+        await refreshOrder();
         toast.success("Product cancelled successfully");
         setCancelProductId(null);
       } else {
         toast.error("Failed to cancel product");
       }
     } catch (error) {
-      if(error.response.status === 400){
-        toast.error(error.response.data.message ||"Error in cancelling producty");
-      }
       console.error("Error cancelling product:", error);
-      
+      toast.error(error.response?.data?.message || "Couldn't cancel the product. Please try again.");
+    } finally {
+      cancelling.current = false;
     }
   };
 
@@ -103,20 +177,24 @@ export default function OrderDetail() {
         }
       );
       if (response.status === 200) {
-        fetchOrderDetail();
+        await refreshOrder();
         toast.success("Return request submitted successfully");
         setIsReturnModalOpen(false);
         setReturningProductId(null);
-      } else {
-        toast.error("Failed to submit return request");
+        return true;
       }
+      toast.error("Failed to submit return request");
+      return false;
     } catch (error) {
       console.error("Error submitting return request:", error);
-      toast.error("Error submitting return request");
+      toast.error(error.response?.data?.message || "Error submitting return request");
+      return false;
     }
   };
 
   const handleInvoiceDownload = async () => {
+    if (downloadingInvoice) return;
+    setDownloadingInvoice(true);
     try {
       const response = await axiosInstance.post(
         "/users/invoice",
@@ -133,31 +211,30 @@ export default function OrderDetail() {
       );
       const blob = new Blob([response.data], { type: "application/pdf" });
       const fileName = `invoice-${orderData.order_id}.pdf`;
+      // file-saver loads only when an invoice is actually downloaded.
+      const { saveAs } = await import("file-saver");
       saveAs(blob, fileName);
 
       toast.success("Invoice downloaded successfully");
     } catch (error) {
-      if (error.response) {
-        toast.error(error.response.data.message);
-      }
       console.error("Error downloading invoice:", error);
+      toast.error("Couldn't download the invoice. Please try again.");
+    } finally {
+      setDownloadingInvoice(false);
     }
   };
 
-  if (isLoading)
+  if (isLoading) return <OrderDetailSkeleton />;
+  if (error || !orderData)
     return (
-     <LoadingSpinner/>
-    );
-  if (error)
-    return (
-      <div className="flex items-center justify-center h-screen text-red-500">
-        {error}
-      </div>
-    );
-  if (!orderData)
-    return (
-      <div className="flex items-center justify-center h-screen">
-        No order found
+      <div className="container mx-auto px-4 py-24 text-center">
+        <p className="text-red-500">{error ?? "No order found"}</p>
+        <Link
+          to="/profile/orders"
+          className="mt-4 inline-block text-sm font-medium underline underline-offset-4"
+        >
+          Back to my orders
+        </Link>
       </div>
     );
 
@@ -170,27 +247,24 @@ export default function OrderDetail() {
   };
 
   return (
-    <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8 min-h-screen">
+    <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
-        <a
-          href="/"
-          className="flex items-center hover:text-foreground transition-colors"
-        >
+      <nav
+        aria-label="Breadcrumb"
+        className="flex items-center gap-2 text-sm text-muted-foreground mb-6"
+      >
+        <Link to="/" className={`flex items-center ${breadcrumbLink}`}>
           <Home className="h-4 w-4 mr-1" />
           <span>Home</span>
-        </a>
+        </Link>
         <ChevronRight className="h-4 w-4" />
-        <a href="/profile" className="hover:text-foreground transition-colors">
+        <Link to="/profile" className={breadcrumbLink}>
           Account
-        </a>
+        </Link>
         <ChevronRight className="h-4 w-4" />
-        <a
-          href="/profile/orders"
-          className="hover:text-foreground transition-colors"
-        >
+        <Link to="/profile/orders" className={breadcrumbLink}>
           My Orders
-        </a>
+        </Link>
         <ChevronRight className="h-4 w-4" />
         <span className="text-foreground font-medium">Order Details</span>
       </nav>
@@ -213,8 +287,13 @@ export default function OrderDetail() {
             onClick={handleInvoiceDownload}
             variant="outline"
             className="gap-2"
+            disabled={downloadingInvoice}
           >
-            <FileText className="h-4 w-4" />
+            {downloadingInvoice ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileText className="h-4 w-4" />
+            )}
             Invoice
           </Button>
         </div>
@@ -292,7 +371,9 @@ export default function OrderDetail() {
                 alt={item.product.name}
                 width={80}
                 height={80}
-                className="rounded-lg border object-cover"
+                loading="lazy"
+                decoding="async"
+                className="h-20 w-20 shrink-0 rounded-lg border bg-muted object-cover"
               />
               <div className="flex-1">
                 <h3 className="font-medium">{item.product.name}</h3>
@@ -376,7 +457,7 @@ export default function OrderDetail() {
               Are you sure you want to cancel this product?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Cancelling this product will change its status to "Cancelled".
+              Cancelling this product will change its status to &ldquo;Cancelled&rdquo;.
               This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

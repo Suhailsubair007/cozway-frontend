@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,17 +19,25 @@ const formatTime = (seconds) =>
 // The code boxes, Verify button and resend timer. Used inline (signup's last
 // step) and inside the dialog below (forgot password). Mount it fresh for
 // each new code: its boxes and timer start over when it mounts.
+// The resend countdown is worked out from a deadline, so it stays right in a
+// background tab (where browsers slow timers down). One interval runs while
+// it counts and stops at zero.
+const resendDeadline = () => Date.now() + RESEND_SECONDS * 1000;
+
 export function OtpForm({ onVerify, resendOtp, loading = false, submitLabel = "Verify" }) {
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
-  const [timer, setTimer] = useState(RESEND_SECONDS);
+  const [resendAt, setResendAt] = useState(resendDeadline);
+  const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
   const inputs = useRef([]);
 
+  const timer = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const counting = timer > 0;
   useEffect(() => {
-    if (timer <= 0) return undefined;
-    const id = setInterval(() => setTimer((t) => t - 1), 1000);
+    if (!counting) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [timer]);
+  }, [counting, resendAt]);
 
   const focus = (index) => inputs.current[index]?.focus();
 
@@ -67,7 +76,8 @@ export function OtpForm({ onVerify, resendOtp, loading = false, submitLabel = "V
   };
 
   const handleResend = () => {
-    setTimer(RESEND_SECONDS);
+    setResendAt(resendDeadline());
+    setNow(Date.now());
     setDigits(Array(OTP_LENGTH).fill(""));
     setError("");
     resendOtp();

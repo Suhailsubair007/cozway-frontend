@@ -1,18 +1,6 @@
-import React from "react";
-import Header from "@/ReuseComponets/User/Header";
 import Wishlist from "@/ReuseComponets/User/Wishlist";
-import Footer from "@/ReuseComponets/User/Footer";
 
-const WishlistPage = () => {
-  return (
-    <div>
-      <Header />
-      <div className="min-h-[calc(100vh-200px)]">
-        <Wishlist />
-      </div>
-      <Footer />
-    </div>
-  );
-};
+// The site header and footer come from StoreLayout (Routeing/UserRoute.jsx).
+const WishlistPage = () => <Wishlist />;
 
 export default WishlistPage;

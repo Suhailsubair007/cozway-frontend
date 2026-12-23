@@ -1,182 +1,180 @@
-import { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
-import { Formik, Form, Field } from "formik";
+import { useCallback, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Field, Form, Formik } from "formik";
 import * as Yup from "yup";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import axiosInstance from "@/config/axiosConfig";
+import { setUserDetails } from "@/redux/UserSlice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Edit, User, Mail, Phone, Check } from "lucide-react";
-import axiosInstance from "@/config/axiosConfig";
-import { toast } from "sonner";
+import AccountSection from "./AccountSection";
+import EmptyState from "./EmptyState";
 
-const validationSchema = Yup.object().shape({
-  fullname: Yup.string().required("Full name is required"),
-  email: Yup.string().email("Invalid email").required("Email is required"),
+const validationSchema = Yup.object({
+  fullname: Yup.string().trim().required("Enter your name"),
   phone: Yup.string()
-    .matches(/^[0-9]+$/, "Must be only digits")
-    .min(10, "Must be exactly 10 digits")
-    .max(10, "Must be exactly 10 digits")
-    .required("Phone number is required"),
+    .matches(/^\d{10}$/, "Enter a 10-digit mobile number")
+    .required("Enter your mobile number"),
 });
 
+function ProfileSkeleton() {
+  return (
+    <div className="max-w-lg space-y-5" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-2">
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-11 animate-pulse rounded-md bg-muted" />
+        </div>
+      ))}
+      <div className="h-11 w-36 animate-pulse rounded-full bg-muted" />
+    </div>
+  );
+}
+
 export default function ProfileUpdate() {
-  const user = useSelector((state) => state.user.userInfo.id);
-  const [initialUserData, setInitialUserData] = useState({
-    fullname: "",
-    email: "",
-    phone: "",
-  });
+  const dispatch = useDispatch();
+  const userInfo = useSelector((state) => state.user.userInfo);
+  const userId = userInfo.id;
+  const [profile, setProfile] = useState(null);
+  const [status, setStatus] = useState("loading"); // loading | ready | error
+
+  const loadProfile = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const { data } = await axiosInstance.get(`/users/user/${userId}`);
+      setProfile({
+        fullname: data.user?.name ?? "",
+        email: data.user?.email ?? "",
+        phone: data.user?.phone ?? "",
+      });
+      setStatus("ready");
+    } catch (error) {
+      console.error("Error fetching profile:", error);
+      setStatus("error");
+    }
+  }, [userId]);
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      try {
-        const response = await axiosInstance.get(`/users/user/${user}`);
-        const userData = {
-          fullname: response.data.user.name,
-          email: response.data.user.email,
-          phone: response.data.user.phone,
-        };
-        setInitialUserData(userData);
-      } catch (error) {
-        toast.error("Error fetching user data");
-      }
-    };
+    loadProfile();
+  }, [loadProfile]);
 
-    fetchUserData();
-  }, [user]);
+  const handleSubmit = async (values, { resetForm }) => {
+    const fullname = values.fullname.trim();
+    try {
+      const { data } = await axiosInstance.patch(`/users/profile/${userId}`, {
+        fullname,
+        phone: values.phone,
+      });
+      const saved = {
+        fullname: data.user?.name ?? fullname,
+        phone: data.user?.phone ?? values.phone,
+      };
+      setProfile((current) => ({ ...current, ...saved }));
+      // The saved values become the form's new starting point (nothing to save).
+      resetForm({ values: saved });
+      // The header and menus show the name from the login session.
+      if (saved.fullname !== userInfo.name) {
+        dispatch(setUserDetails({ ...userInfo, name: saved.fullname }));
+      }
+      toast.success("Profile updated");
+    } catch (error) {
+      toast.error(error.response?.data?.message ?? "Couldn't update your profile. Please try again.");
+    }
+  };
+
+  let content;
+  if (status === "loading") {
+    content = <ProfileSkeleton />;
+  } else if (status === "error") {
+    content = (
+      <EmptyState
+        icon={AlertCircle}
+        title="We couldn't load your profile"
+        actions={
+          <Button variant="outline" className="h-10 rounded-full px-5" onClick={loadProfile}>
+            Try again
+          </Button>
+        }
+      >
+        Check your connection and try again.
+      </EmptyState>
+    );
+  } else {
+    // Mounted once the data is here, so the fields never flash empty.
+    content = (
+      <Formik
+        initialValues={{ fullname: profile.fullname, phone: profile.phone }}
+        validationSchema={validationSchema}
+        onSubmit={handleSubmit}
+      >
+        {({ errors, touched, isSubmitting, dirty, setFieldValue }) => (
+          <Form noValidate className="max-w-lg space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="fullname">Full name</Label>
+              <Field
+                as={Input}
+                id="fullname"
+                name="fullname"
+                autoComplete="name"
+                className="h-11"
+                aria-invalid={Boolean(errors.fullname && touched.fullname)}
+                aria-describedby={errors.fullname && touched.fullname ? "fullname-error" : undefined}
+              />
+              {errors.fullname && touched.fullname && (
+                <p id="fullname-error" className="text-sm text-destructive">
+                  {errors.fullname}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" value={profile.email} disabled readOnly className="h-11" />
+              <p className="text-xs text-muted-foreground">Your email can&apos;t be changed.</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="phone">Mobile number</Label>
+              <Field
+                as={Input}
+                id="phone"
+                name="phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={10}
+                placeholder="10-digit mobile number"
+                className="h-11"
+                onChange={(e) => setFieldValue("phone", e.target.value.replace(/\D/g, ""))}
+                aria-invalid={Boolean(errors.phone && touched.phone)}
+                aria-describedby={errors.phone && touched.phone ? "phone-error" : undefined}
+              />
+              {errors.phone && touched.phone && (
+                <p id="phone-error" className="text-sm text-destructive">
+                  {errors.phone}
+                </p>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              className="h-11 rounded-full px-6"
+              disabled={!dirty || isSubmitting}
+            >
+              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {isSubmitting ? "Saving…" : "Save changes"}
+            </Button>
+          </Form>
+        )}
+      </Formik>
+    );
+  }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white p-4">
-      <div className="w-full max-w-md bg-white shadow-2xl rounded-3xl overflow-hidden border border-gray-200">
-        <Formik
-          enableReinitialize
-          initialValues={initialUserData}
-          validationSchema={validationSchema}
-          onSubmit={async (values, { setSubmitting }) => {
-            try {
-              const response = await axiosInstance.patch(
-                `/users/profile/${user}`,
-                values
-              );
-              if (response.status === 200) {
-                toast.success("Profile updated successfully");
-              } else {
-                toast.error("Error updating profile");
-              }
-            } catch (error) {
-              toast.error("Error submitting form");
-              if (error.response) {
-                toast.error(error.response.data.message);
-              }
-            } finally {
-              setSubmitting(false);
-            }
-          }}
-        >
-          {({ errors, touched, isSubmitting, values, isValid }) => (
-            <Form className="space-y-6 p-8">
-              <div className="text-center mb-8">
-                <h1 className="text-3xl font-bold text-gray-900">
-                  Your Profile
-                </h1>
-                <p className="text-gray-600 mt-2">
-                  Good Evening, {values.fullname}!
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="relative">
-                  <Label
-                    htmlFor="fullname"
-                    className="text-sm font-medium text-gray-700"
-                  >
-                    Full Name
-                  </Label>
-                  <Field
-                    as={Input}
-                    id="fullname"
-                    name="fullname"
-                    className="pl-10 w-full bg-gray-50 border-gray-300 focus:border-black focus:ring-black"
-                    placeholder="John Doe"
-                  />
-                  <User className="absolute left-3 top-9 h-5 w-5 text-gray-400" />
-                  {errors.fullname && touched.fullname && (
-                    <div className="text-red-500 text-sm mt-1">
-                      {errors.fullname}
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <Label
-                    htmlFor="email"
-                    className="text-sm font-medium text-gray-700"
-                  >
-                    Email
-                  </Label>
-                  <Field
-                    as={Input}
-                    id="email"
-                    name="email"
-                    type="email"
-                    className="pl-10 w-full bg-gray-50 border-gray-300 focus:border-black focus:ring-black"
-                    placeholder="john@example.com"
-                    disabled
-                  />
-                  <Mail className="absolute left-3 top-9 h-5 w-5 text-gray-400" />
-                  {errors.email && touched.email && (
-                    <div className="text-red-500 text-sm mt-1">
-                      {errors.email}
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <Label
-                    htmlFor="phone"
-                    className="text-sm font-medium text-gray-700"
-                  >
-                    Contact Number
-                  </Label>
-                  <Field
-                    as={Input}
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    className="pl-10 w-full bg-gray-50 border-gray-300 focus:border-black focus:ring-black"
-                    placeholder="1234567890"
-                  />
-                  <Phone className="absolute left-3 top-9 h-5 w-5 text-gray-400" />
-                  {errors.phone && touched.phone && (
-                    <div className="text-red-500 text-sm mt-1">
-                      {errors.phone}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex items-center space-x-2 border-black text-black hover:bg-gray-100"
-                >
-                  <Edit className="h-4 w-4" />
-                  <span>Edit</span>
-                </Button>
-                <Button
-                  type="submit"
-                  className="bg-black text-white hover:bg-gray-800 flex items-center space-x-2"
-                  disabled={isSubmitting || !isValid}
-                >
-                  <Check className="h-4 w-4" />
-                  <span>{isSubmitting ? "Updating..." : "Update Profile"}</span>
-                </Button>
-              </div>
-            </Form>
-          )}
-        </Formik>
-      </div>
-    </div>
+    <AccountSection title="My profile" description="Your name and mobile number.">
+      {content}
+    </AccountSection>
   );
 }

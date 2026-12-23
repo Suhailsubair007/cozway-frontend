@@ -1,13 +1,19 @@
+/* eslint-disable react/prop-types */
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { ArrowLeft, EyeIcon, EyeOffIcon } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
 
 const SIDE_IMAGE =
   "https://res.cloudinary.com/dupo7yv88/image/upload/v1732516475/21ce93c9945a1c7d9df9749b6a555d85373a616f_aix514.avif";
+// The photo panel only shows from the lg breakpoint (1024px). Through
+// <picture>, phones and tablets get a 1-pixel placeholder instead of
+// downloading the full photo for a hidden panel.
+const BLANK_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 // Shared frame for login, signup and password pages: a photo panel on large
 // screens and a centred form column.
@@ -16,12 +22,18 @@ export default function AuthLayout({ title, subtitle, children, footer, above })
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-2">
       <aside className="relative hidden overflow-hidden bg-neutral-900 lg:block">
-        <img
-          src={SIDE_IMAGE}
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-top opacity-90"
-        />
+        <picture>
+          <source media="(min-width: 1024px)" srcSet={SIDE_IMAGE} />
+          <img
+            src={BLANK_PIXEL}
+            alt=""
+            aria-hidden="true"
+            // eslint-disable-next-line react/no-unknown-property -- React 18 passes only the lowercase attribute through
+            fetchpriority="high"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover object-top opacity-90"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/30" />
         <div className="relative flex h-full flex-col justify-between p-10 text-white xl:p-12">
           <Link to="/" aria-label="Cozway home" className="w-fit">
@@ -50,7 +62,9 @@ export default function AuthLayout({ title, subtitle, children, footer, above })
           </Link>
         </div>
 
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
+        {/* Anchored near the top rather than centred: when an error appears or
+            a signup step changes height, only what's below it moves. */}
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col pb-10 pt-10 sm:pt-[10vh]">
           {above && <div className="mb-8">{above}</div>}
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
           {subtitle && <p className="mt-2 text-muted-foreground">{subtitle}</p>}
@@ -115,16 +129,30 @@ export function OrDivider({ children = "or" }) {
   );
 }
 
-// Google's button, sized to the form column.
+// Google's button, sized to the form column. Google draws it at a fixed
+// width, so it's redrawn only when the column's width really changes (at most
+// once a frame), and the box keeps its height while it loads.
 export function GoogleButton({ text = "continue_with", onSuccess }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
-    const measure = () => setWidth(Math.min(400, ref.current?.offsetWidth ?? 0));
+    const element = ref.current;
+    if (!element) return undefined;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() =>
+        setWidth(Math.min(400, Math.round(element.offsetWidth)))
+      );
+    };
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
 
   return (
@@ -132,7 +160,7 @@ export function GoogleButton({ text = "continue_with", onSuccess }) {
       {width > 0 && (
         <GoogleLogin
           onSuccess={onSuccess}
-          onError={() => {}}
+          onError={() => toast.error("Google sign-in didn't work. Please try again.")}
           text={text}
           shape="pill"
           size="large"

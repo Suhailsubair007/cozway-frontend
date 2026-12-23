@@ -6,7 +6,7 @@ export default function NoOrdersFallback() {
   const navigate = useNavigate()
 
   return (
-    <div className="flex flex-col items-center justify-center py-[360px] px-4 sm:px-6 lg:px-8">
+    <div className="flex flex-col items-center justify-center py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
       <div className="text-center">
         <ShoppingBag className="mx-auto h-12 w-12 text-gray-400" />
         <h3 className="mt-2 text-sm font-semibold text-gray-900">No orders</h3>

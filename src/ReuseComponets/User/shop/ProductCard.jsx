@@ -1,17 +1,25 @@
 /* eslint-disable react/prop-types */
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { finalPrice, formatPrice } from "./productDisplay";
 
-// One product card for the whole storefront: the home page rows and the shop.
-// Give it a product from normalizeProduct (./productDisplay).
+// One product card for the whole storefront: the home page rows, the shop and
+// "You may also like". Give it a product from normalizeProduct (./productDisplay).
+// `priority` is for cards in the first visible row: their photo loads at once
+// instead of lazily.
 
 const LOW_STOCK = 5;
 
 const imageClass =
   "absolute inset-0 h-full w-full object-cover transition duration-500 ease-out motion-safe:group-hover:scale-[1.04]";
 
-export function ProductCard({ product, showCategory = false }) {
+export function ProductCard({ product, showCategory = false, priority = false }) {
+  // The second photo is fetched on the first hover, not with every card, and
+  // the first photo only fades out once it has loaded (no blank flash).
+  const [wantsHoverImage, setWantsHoverImage] = useState(false);
+  const [hoverImageReady, setHoverImageReady] = useState(false);
+
   const hasPrice = product.offerPrice !== undefined && product.offerPrice !== null;
   const final = hasPrice ? finalPrice(product) : 0;
   const discount =
@@ -21,10 +29,15 @@ export function ProductCard({ product, showCategory = false }) {
   const stock = product.totalStock;
   const soldOut = stock === 0;
   const lowStock = typeof stock === "number" && stock > 0 && stock <= LOW_STOCK;
+  const loadHoverImage = () => {
+    if (product.hoverImage && !wantsHoverImage) setWantsHoverImage(true);
+  };
 
   return (
     <Link
       to={`/product/${product.id}`}
+      onMouseEnter={loadHoverImage}
+      onFocus={loadHoverImage}
       className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted">
@@ -32,23 +45,25 @@ export function ProductCard({ product, showCategory = false }) {
           <img
             src={product.image}
             alt=""
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            // React 18 only passes the lowercase spelling through to the <img>.
+            // eslint-disable-next-line react/no-unknown-property
+            fetchpriority={priority ? "high" : undefined}
             decoding="async"
             className={cn(
               imageClass,
-              product.hoverImage && "group-hover:opacity-0",
+              hoverImageReady && "group-hover:opacity-0",
               soldOut && "opacity-70"
             )}
           />
         )}
-        {/* Second photo fades in on hover, the way shoppers expect on clothes. */}
-        {product.hoverImage && (
+        {wantsHoverImage && (
           <img
             src={product.hoverImage}
             alt=""
-            loading="lazy"
             decoding="async"
-            className={cn(imageClass, "opacity-0 group-hover:opacity-100")}
+            onLoad={() => setHoverImageReady(true)}
+            className={cn(imageClass, "opacity-0", hoverImageReady && "group-hover:opacity-100")}
           />
         )}
         {(soldOut || lowStock) && (
@@ -97,13 +112,25 @@ export function ProductCard({ product, showCategory = false }) {
   );
 }
 
-export function ProductCardSkeleton({ showCategory = false }) {
+// Each bar sits in a box the height of the text line it stands for (xs = 16px,
+// sm = 20px), so the card doesn't move when the real text arrives.
+function SkeletonLine({ lineClass, barClass }) {
+  return (
+    <div className={cn("flex items-center", lineClass)}>
+      <div className={cn("animate-pulse rounded bg-muted", barClass)} />
+    </div>
+  );
+}
+
+export function ProductCardSkeleton({ showCategory = false, showPrice = true }) {
   return (
     <div aria-hidden="true">
       <div className="aspect-[3/4] animate-pulse rounded-xl bg-muted" />
-      {showCategory && <div className="mt-2.5 h-3 w-1/4 animate-pulse rounded bg-muted" />}
-      <div className={cn("h-4 w-3/4 animate-pulse rounded bg-muted", showCategory ? "mt-1.5" : "mt-2.5")} />
-      <div className="mt-1.5 h-4 w-1/3 animate-pulse rounded bg-muted" />
+      <div className="mt-2.5 space-y-0.5 px-0.5">
+        {showCategory && <SkeletonLine lineClass="h-4" barClass="h-3 w-1/4" />}
+        <SkeletonLine lineClass="h-5" barClass="h-3.5 w-3/4" />
+        {showPrice && <SkeletonLine lineClass="h-5" barClass="h-3.5 w-1/3" />}
+      </div>
     </div>
   );
 }

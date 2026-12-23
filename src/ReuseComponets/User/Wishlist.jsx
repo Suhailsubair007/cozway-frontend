@@ -1,222 +1,317 @@
-import { ShoppingCart, Trash2 } from 'lucide-react';
-import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
-import axiosInstance from "@/config/axiosConfig";
+/* eslint-disable react/prop-types */
+import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import EmptyWishlist from "./EmptyWishlist";
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Link, useNavigate } from "react-router-dom";
+import { AlertCircle, Heart, Loader2, ShoppingBag, X } from "lucide-react";
 import { toast } from "sonner";
+import axiosInstance from "@/config/axiosConfig";
+import { cn } from "@/lib/utils";
+import { notifyCountsChanged } from "@/utils/storeEvents";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import EmptyState from "./EmptyState";
+import { finalPrice, formatPrice } from "./shop/productDisplay";
 
-export default function Wishlist() {
-  const [wishlist, setWishlist] = useState([]);
-  const [selectedSizes, setSelectedSizes] = useState({});
-  const [isLoading, setIsLoading] = useState(true);
-  const userId = useSelector((state) => state.user.userInfo.id);
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 
-  useEffect(() => {
-    fetchItems();
-  }, []);
+const plural = (count, word) => `${count} ${count === 1 ? word : `${word}s`}`;
 
-  const handleRemove = async (id) => {
-    try {
-      const response = await axiosInstance.post("/users/wishlist/remove", {
-        userId,
-        id,
-      });
-      if (response.status === 200) {
-        fetchItems();
-        toast.success("Item removed from your wishlist!");
-      }
-    } catch (error) {
-      console.error("Error removing from wishlist:", error);
-      toast.error("Failed to remove item from wishlist. Please try again.");
-    }
+// A wishlist entry in the shape the page shows. Products deleted since they
+// were saved come back as null and are skipped.
+const toItem = (entry) => {
+  const product = entry.product;
+  const price = finalPrice(product);
+  const sizes = product.sizes ?? [];
+  return {
+    id: product._id,
+    name: product.name,
+    image: product.images?.[0],
+    category: product.category?.name,
+    price,
+    listPrice: Math.max(Number(product.price) || 0, price),
+    sizes,
+    inStock: sizes.some((size) => size.stock > 0),
   };
+};
 
-  const fetchItems = async () => {
-    setIsLoading(true);
-    try {
-      const response = await axiosInstance.get(`/users/wishlist/${userId}`);
+// "Move to cart" asks for the size in a small menu, then moves the shirt.
+function MoveToCart({ item, busy, onMove }) {
+  const [open, setOpen] = useState(false);
 
-      if (response.data.success) {
-        setWishlist(response.data.wishlistItems);
-        // Initialize selected sizes
-        const initialSizes = {};
-        response.data.wishlistItems.forEach((item) => {
-          initialSizes[item.product?._id] = item.product.sizes[0]?.size || "";
-        });
-        setSelectedSizes(initialSizes);
-      }
-    } catch (error) {
-      console.error("Error fetching wishlist items:", error);
-      toast.error("Failed to fetch wishlist items. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSizeChange = (productId, size) => {
-    setSelectedSizes((prev) => ({ ...prev, [productId]: size }));
-  };
-
-  const handleAddToCart = async (item) => {
-    const selectedSize = selectedSizes[item.product?._id];
-    if (!selectedSize) {
-      toast.error("Please select a size before adding to cart.");
-      return;
-    }
-
-    try {
-      const response = await axiosInstance.post("/users/movetocart", {
-        userId,
-        productId: item.product?._id,
-        size: selectedSize,
-      });
-
-      if (response.data.success) {
-        toast.success(
-          `Added ${item.product.name} (Size: ${selectedSize}) to cart!`
-        );
-        fetchItems();
-      } else {
-        toast.error("Failed to add item to cart. Please try again.");
-      }
-    } catch (error) {
-      console.error("Error adding to cart:", error);
-      toast.error("Failed to add item to cart. Please try again.");
-    }
-  };
-
-  const isOutOfStock = (item) => {
-    const selectedSize = selectedSizes[item.product?._id];
-    const sizeOption = item.product.sizes.find((s) => s.size === selectedSize);
-    return sizeOption?.stock === 0;
-  };
-
-  if (isLoading) {
+  if (!item.inStock) {
     return (
-      <div className="container mx-auto py-6 px-6 max-w-7xl">
-        <Skeleton className="w-40 h-6 mb-6" />
-        <div className="space-y-6">
-          {[1, 2].map((item) => (
-            <div key={item} className="flex items-center gap-4 border-b pb-6">
-              <Skeleton className="w-[100px] h-[140px]" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="w-3/4 h-5" />
-                <Skeleton className="w-1/4 h-5" />
-              </div>
-              <div className="w-[180px] space-y-2">
-                <Skeleton className="w-full h-10" />
-                <Skeleton className="w-full h-10" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Button variant="outline" disabled className="h-9 w-full rounded-full text-sm">
+        Out of stock
+      </Button>
     );
   }
 
-  if (wishlist.length === 0) {
-    return <EmptyWishlist />;
-  }
-
   return (
-    <div className="container mx-auto py-10 px-6 max-w-7xl">
-      <h1 className="text-lg font-medium mb-6">
-        Wishlist ({wishlist.length})
-      </h1>
-      <div className="space-y-6">
-        {wishlist.map((item) => (
-          <div
-            key={item?._id}
-            className={`flex flex-col sm:flex-row items-start sm:items-center gap-4 border-b pb-6 ${
-              isOutOfStock(item) ? "opacity-50" : ""
-            }`}
-          >
-            <img
-              src={item.product.images[2]}
-              alt={item.product.name}
-              className="w-full sm:w-[100px] h-[140px] object-cover rounded-md"
-            />
-            <div className="flex-1 min-w-0 space-y-2">
-              <h3 className="font-medium text-base">{item.product.name}</h3>
-              <div className="flex items-baseline gap-2">
-                <span className="text-base font-semibold">
-                  ₹{item.product.price.toLocaleString()}
-                </span>
-                {item.product.offerPrice && (
-                  <span className="text-sm text-muted-foreground line-through">
-                    ₹{item.product.offerPrice.toLocaleString()}
-                  </span>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" disabled={busy} className="h-9 w-full rounded-full text-sm">
+          {busy ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <ShoppingBag className="mr-2 h-4 w-4" aria-hidden="true" />
+          )}
+          Move to cart
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="center" sideOffset={8} className="w-auto max-w-[16rem] rounded-xl p-3">
+        <p className="text-xs font-medium text-muted-foreground">Select a size</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {item.sizes.map((size) => {
+            const soldOut = size.stock === 0;
+            return (
+              <button
+                key={size.size}
+                type="button"
+                disabled={soldOut}
+                onClick={() => {
+                  setOpen(false);
+                  onMove(item, size.size);
+                }}
+                aria-label={soldOut ? `${size.size}, out of stock` : `Size ${size.size}`}
+                className={cn(
+                  "h-9 min-w-9 rounded-full border px-3 text-sm font-medium transition-colors hover:border-foreground disabled:pointer-events-none disabled:text-muted-foreground disabled:line-through disabled:opacity-50",
+                  focusRing
                 )}
-                {item.product.offerPrice && (
-                  <span className="text-xs text-green-600 font-medium">
-                    {(
-                      ((item.product.price - item.product.offerPrice) /
-                        item.product.price) *
-                      100
-                    ).toFixed(0)}
-                    % off
-                  </span>
-                )}
-              </div>
-              <Select
-                value={selectedSizes[item.product?._id]}
-                onValueChange={(value) =>
-                  handleSizeChange(item.product?._id, value)
-                }
               >
-                <SelectTrigger className="w-[100px]">
-                  <SelectValue placeholder="Size" />
-                </SelectTrigger>
-                <SelectContent>
-                  {item.product.sizes.map((sizeOption) => (
-                    <SelectItem
-                      key={sizeOption?._id}
-                      value={sizeOption.size}
-                      disabled={sizeOption.stock === 0}
-                    >
-                      {sizeOption.size}{" "}
-                      {sizeOption.stock === 0 && "(Out of Stock)"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isOutOfStock(item) && (
-                <p className="text-red-500 text-sm font-medium">
-                  Out of Stock
-                </p>
-              )}
-            </div>
-            <div className="w-full sm:w-[180px] space-y-2">
-              <Button
-                onClick={() => handleRemove(item.product?._id)}
-                variant="destructive"
-                className="w-full flex items-center justify-center gap-2"
-              >
-                <Trash2 className="h-4 w-4" />
-                Remove
-              </Button>
-              <Button
-                onClick={() => handleAddToCart(item)}
-                className="w-full flex items-center justify-center gap-2 bg-black hover:bg-black/90"
-                disabled={isOutOfStock(item)}
-              >
-                <ShoppingCart className="h-4 w-4" />
-                {isOutOfStock(item) ? "Out of Stock" : "Add To Cart"}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+                {size.size}
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
+function WishlistCard({ item, busy, priority, onRemove, onMove }) {
+  const discount =
+    item.listPrice > item.price
+      ? Math.round(((item.listPrice - item.price) / item.listPrice) * 100)
+      : 0;
+  const productUrl = `/product/${item.id}`;
+
+  return (
+    <li className={cn("flex flex-col transition-opacity", busy && "opacity-60")}>
+      <div className="group relative">
+        <Link
+          to={productUrl}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="block aspect-[3/4] overflow-hidden rounded-xl bg-muted"
+        >
+          {item.image && (
+            <img
+              src={item.image}
+              alt=""
+              loading={priority ? "eager" : "lazy"}
+              decoding="async"
+              className={cn(
+                "h-full w-full object-cover transition duration-500 ease-out motion-safe:group-hover:scale-[1.04]",
+                !item.inStock && "opacity-60"
+              )}
+            />
+          )}
+        </Link>
+        {!item.inStock && (
+          <span className="absolute left-2 top-2 rounded-full bg-neutral-900/90 px-2.5 py-1 text-[11px] font-medium text-white">
+            Sold out
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onRemove(item)}
+          disabled={busy}
+          aria-label={`Remove ${item.name} from your wishlist`}
+          title="Remove"
+          className={cn(
+            "absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-foreground/80 shadow-sm transition-colors hover:bg-white hover:text-foreground disabled:pointer-events-none",
+            focusRing
+          )}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-2.5 flex flex-1 flex-col px-0.5">
+        <p className="line-clamp-1 text-xs text-muted-foreground">{item.category || "\u00a0"}</p>
+        <Link
+          to={productUrl}
+          className={cn("line-clamp-1 rounded text-sm font-medium text-foreground hover:underline", focusRing)}
+        >
+          {item.name}
+        </Link>
+        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-semibold text-foreground">{formatPrice(item.price)}</span>
+          {discount > 0 && (
+            <>
+              <span className="text-xs text-muted-foreground line-through">
+                <span className="sr-only">Was </span>
+                {formatPrice(item.listPrice)}
+              </span>
+              <span className="text-xs font-medium text-success">{discount}% off</span>
+            </>
+          )}
+        </p>
+        <div className="mt-auto pt-3">
+          <MoveToCart item={item} busy={busy} onMove={onMove} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+const gridClass =
+  "grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-5";
+
+function WishlistSkeleton() {
+  return (
+    <ul className={gridClass} aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <li key={i}>
+          <div className="aspect-[3/4] animate-pulse rounded-xl bg-muted" />
+          <div className="mt-2.5 h-3 w-1/4 animate-pulse rounded bg-muted" />
+          <div className="mt-1.5 h-4 w-3/4 animate-pulse rounded bg-muted" />
+          <div className="mt-1.5 h-4 w-1/3 animate-pulse rounded bg-muted" />
+          <div className="mt-3 h-9 animate-pulse rounded-full bg-muted" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function Wishlist() {
+  const navigate = useNavigate();
+  const userId = useSelector((state) => state.user.userInfo?.id);
+  const [entries, setEntries] = useState([]);
+  const [status, setStatus] = useState("loading"); // loading | ready | error
+  const [busyId, setBusyId] = useState(null);
+
+  // No wishlist yet (404) just means nothing has been saved.
+  const fetchWishlist = useCallback(async () => {
+    try {
+      const response = await axiosInstance.get(`/users/wishlist/${userId}`);
+      setEntries(response.data.wishlistItems ?? []);
+      setStatus("ready");
+    } catch (error) {
+      if (error.response?.status === 404) {
+        setEntries([]);
+        setStatus("ready");
+      } else {
+        console.error("Error fetching wishlist:", error);
+        setStatus("error");
+      }
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    fetchWishlist();
+  }, [fetchWishlist]);
+
+  // The item leaves the page as soon as the server agrees.
+  const runForItem = async (item, request, onDone) => {
+    setBusyId(item.id);
+    try {
+      await request();
+      setEntries((current) => current.filter((entry) => entry.product?._id !== item.id));
+      notifyCountsChanged();
+      onDone();
+    } catch (error) {
+      console.error("Wishlist update failed:", error);
+      toast.error(error.response?.data?.message ?? "Something went wrong. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const removeItem = (item) =>
+    runForItem(
+      item,
+      () => axiosInstance.post("/users/wishlist/remove", { userId, id: item.id }),
+      () => toast.success("Removed from your wishlist")
+    );
+
+  const moveToCart = (item, size) =>
+    runForItem(
+      item,
+      () => axiosInstance.post("/users/movetocart", { userId, productId: item.id, size }),
+      () =>
+        toast.success(`Moved to your cart (size ${size})`, {
+          action: { label: "View cart", onClick: () => navigate("/cart") },
+        })
+    );
+
+  const items = entries.filter((entry) => entry.product).map(toItem);
+
+  let content;
+  if (status === "loading") {
+    content = <WishlistSkeleton />;
+  } else if (status === "error") {
+    content = (
+      <EmptyState
+        icon={AlertCircle}
+        title="We couldn't load your wishlist"
+        actions={
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-5"
+            onClick={() => {
+              setStatus("loading");
+              fetchWishlist();
+            }}
+          >
+            Try again
+          </Button>
+        }
+      >
+        Check your connection and try again.
+      </EmptyState>
+    );
+  } else if (items.length === 0) {
+    content = (
+      <EmptyState
+        icon={Heart}
+        title="Your wishlist is empty"
+        actions={
+          <Button asChild className="h-10 rounded-full px-5">
+            <Link to="/shop">Shop shirts</Link>
+          </Button>
+        }
+      >
+        Tap the heart on any shirt to save it here for later.
+      </EmptyState>
+    );
+  } else {
+    content = (
+      <ul className={gridClass}>
+        {items.map((item, index) => (
+          <WishlistCard
+            key={item.id}
+            item={item}
+            busy={busyId === item.id}
+            priority={index < 4}
+            onRemove={removeItem}
+            onMove={moveToCart}
+          />
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="container mx-auto px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">
+      <div className="mb-5 flex items-baseline gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Wishlist</h1>
+        {status === "ready" && items.length > 0 && (
+          <span className="text-sm text-muted-foreground">{plural(items.length, "item")}</span>
+        )}
+      </div>
+      {content}
+    </div>
+  );
+}

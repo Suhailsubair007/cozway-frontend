@@ -47,6 +47,10 @@ export default function ResetPassword() {
     },
   });
 
+  // Without an email the effect above sends the customer back; render nothing
+  // meanwhile so the form doesn't flash up first.
+  if (!email) return null;
+
   const errorFor = (name) => (formik.touched[name] && formik.errors[name]) || null;
   const fieldProps = (name) => ({
     id: name,

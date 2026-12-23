@@ -132,8 +132,9 @@ export default function SignUp() {
         { withCredentials: true }
       );
       if (response.status === 201) {
-        navigate("/login");
-        toast.success("Account created. Please log in.");
+        dispatch(setUserDetails(response.data.user));
+        toast.success("Welcome to Cozway!");
+        navigate("/");
       }
     } catch (error) {
       console.error("Error verifying OTP:", error);

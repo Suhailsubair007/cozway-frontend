@@ -127,7 +127,15 @@ export default function AdminDashboard() {
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>Sales vs Customers</CardTitle>
           <div className="flex gap-2">
-            <Select value={selectedView} onValueChange={setSelectedView}>
+            <Select
+              value={selectedView}
+              onValueChange={(view) => {
+                // A month like "2025-11" doesn't exist in the yearly data
+                // (and a year doesn't in the monthly), so start from "all".
+                setSelectedView(view);
+                setSelectedPeriod("all");
+              }}
+            >
               <SelectTrigger className="w-32">
                 <SelectValue placeholder="View" />
               </SelectTrigger>

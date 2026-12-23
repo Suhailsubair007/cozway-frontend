@@ -66,14 +66,18 @@ export default function SalesReport() {
       setSalesData(EMPTY_REPORT);
       return;
     }
+    // Set when the tab, page or range changes again, so a slow response for
+    // the old request can't replace the data for the new one.
+    let outdated = false;
     const fetchReports = async () => {
       try {
         const params = reportQuery();
         params.set("page", currentPage);
         params.set("limit", ITEMS_PER_PAGE);
         const response = await axiosInstance.get(`/admin/report?${params}`);
-        setSalesData(response.data);
+        if (!outdated) setSalesData(response.data);
       } catch (error) {
+        if (outdated) return;
         console.error("Error fetching sales report:", error);
         toast.error(
           error.response?.data?.message || "Failed to load the sales report."
@@ -81,6 +85,9 @@ export default function SalesReport() {
       }
     };
     fetchReports();
+    return () => {
+      outdated = true;
+    };
     // reportQuery only reads activeTab and appliedRange, which are listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, activeTab, appliedRange]);
@@ -223,14 +230,24 @@ export default function SalesReport() {
               {salesData &&
                 salesData?.salesReport.map((sale) => (
                   <TableRow key={sale._id}>
-                    <TableCell>{sale.userId.name}</TableCell>
+                    <TableCell>{sale.userId?.name ?? "Deleted user"}</TableCell>
                     <TableCell>
                       {new Date(sale.placed_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell>{sale.payment_method}</TableCell>
-                    <TableCell>{sale.order_items.length}</TableCell>
+                    {/* Cancelled and returned items aren't counted, so the
+                        row shows only what this order adds to the report. */}
+                    <TableCell>
+                      {sale.counted_item_count}
+                      {sale.counted_item_count !== sale.order_items.length && (
+                        <span className="text-gray-500">
+                          {" "}
+                          of {sale.order_items.length}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
-                      ₹{sale.total_price_with_discount.toFixed(2)}
+                      ₹{sale.counted_amount.toFixed(2)}
                     </TableCell>
                   </TableRow>
                 ))}

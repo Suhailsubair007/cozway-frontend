@@ -15,6 +15,7 @@ import axiosInstance from "@/config/axiosConfig";
 import { logoutUser } from "../../redux/UserSlice";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
+import HeaderSearch from "@/ReuseComponets/User/HeaderSearch";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -167,6 +168,7 @@ export default function Header() {
 
         {/* Actions */}
         <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <HeaderSearch />
           <IconLink
             to="/wishlist"
             label="Wishlist"

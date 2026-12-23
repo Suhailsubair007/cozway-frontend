@@ -1,45 +1,19 @@
-import React from "react";
-import { motion } from 'framer-motion';
-import ShoppingPage from "@/ReuseComponets/User/Shop";
-import Header from "@/ReuseComponets/User/Header";
+import { useEffect } from "react";
 import Footer from "@/ReuseComponets/User/Footer";
+import Header from "@/ReuseComponets/User/Header";
+import ShopCatalog from "@/ReuseComponets/User/shop/ShopCatalog";
 
 const MainShoppingPage = () => {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        duration: 0.5,
-        when: "beforeChildren",
-        staggerChildren: 0.2
-      }
-    }
-  };
-
-  const childVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.5
-      }
-    }
-  };
   return (
-    <div>
+    <div className="flex min-h-screen flex-col bg-white">
       <Header />
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.div variants={childVariants}>
-          <ShoppingPage />
-        </motion.div>
-      </motion.div>
+      <main className="flex-1">
+        <ShopCatalog />
+      </main>
       <Footer />
     </div>
   );

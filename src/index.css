@@ -126,6 +126,17 @@
     /* Keep the layout from jumping when a page gains a scrollbar. */
     scrollbar-gutter: stable;
   }
+  /* Storefront: no visible scroll bars, on the page or inside menus. Scrolling
+     still works with the wheel, trackpad, keyboard and touch. Admin pages
+     keep theirs, which their wide tables need. */
+  html:not(.admin),
+  html:not(.admin) * {
+    scrollbar-width: none;
+  }
+  html:not(.admin)::-webkit-scrollbar,
+  html:not(.admin) ::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Gentle entrance for each admin page; off for people who prefer less motion. */

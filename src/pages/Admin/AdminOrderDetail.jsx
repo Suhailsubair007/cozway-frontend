@@ -57,11 +57,12 @@ export default function Component() {
       toast("The order status has been successfully updated.");
     } catch (error) {
       console.error("Error updating order status:", error);
-      toast({
-        title: "Update Failed",
-        description: "Failed to update the order status. Please try again.",
-        variant: "destructive",
-      });
+      toast.error(
+        error.response?.data?.error ||
+          "Failed to update the order status. Please try again."
+      );
+      // Show the current status again, in case someone else changed it.
+      fetchOrderDetail();
     } finally {
       setUpdatingStatus((prev) => ({ ...prev, [itemId]: false }));
     }
@@ -94,13 +95,22 @@ export default function Component() {
     });
   };
 
-  const orderStatuses = ["pending", "shipped", "delivered", "cancelled",];
+  const orderStatuses = ["pending", "shipped", "delivered", "cancelled", "returned"];
 
-  const isStatusDisabled = (currentStatus, status) => {
-    const currentIndex = orderStatuses.indexOf(currentStatus);
-    const statusIndex = orderStatuses.indexOf(status);
-    return statusIndex < currentIndex;
+  // Must match ALLOWED_STATUS_CHANGES in the backend's Admin/orderController.js.
+  // Delivered, cancelled and returned are final; returns go through the
+  // return request flow on the Orders page.
+  const allowedNextStatuses = {
+    pending: ["shipped", "delivered", "cancelled"],
+    shipped: ["delivered", "cancelled"],
+    delivered: [],
+    cancelled: [],
+    returned: [],
   };
+
+  const isStatusDisabled = (currentStatus, status) =>
+    status !== currentStatus &&
+    !(allowedNextStatuses[currentStatus] || []).includes(status);
 
   return (
     <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8 min-h-screen">

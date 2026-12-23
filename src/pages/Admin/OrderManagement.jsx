@@ -37,6 +37,7 @@ export default function OrderManagement() {
   const [selectedReturnRequest, setSelectedReturnRequest] = useState(null);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [selectedItemId, setSelectedItemId] = useState(null);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -91,6 +92,9 @@ export default function OrderManagement() {
   };
 
   const handleReturnResponse = async (isApproved) => {
+    // Ignore double clicks while the first request is still running.
+    if (isSubmittingReturn) return;
+    setIsSubmittingReturn(true);
     try {
       const response = await axiosInstance.post(
         `/admin/orders/${selectedOrderId}/return-response`,
@@ -111,7 +115,15 @@ export default function OrderManagement() {
       }
     } catch (error) {
       console.error("Error processing return request:", error);
-      toast.error("An error occurred while processing the return request");
+      toast.error(
+        error.response?.data?.message ||
+          "An error occurred while processing the return request"
+      );
+      // e.g. it was already answered in another tab: show the current state.
+      setIsModalOpen(false);
+      fetchOrders(currentPage);
+    } finally {
+      setIsSubmittingReturn(false);
     }
   };
 
@@ -235,6 +247,7 @@ export default function OrderManagement() {
         returnRequest={selectedReturnRequest || { reason: "", comment: "" }}
         onApprove={handleApproveReturn}
         onReject={handleRejectReturn}
+        isSubmitting={isSubmittingReturn}
       />
     </div>
   );

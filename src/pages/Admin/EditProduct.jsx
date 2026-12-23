@@ -92,15 +92,22 @@ const EditProduct = () => {
   const validateField = (name, value) => {
     let error = "";
     switch (name) {
+      // Same rules as AddProduct.jsx.
       case "name":
-        if (!/^[a-zA-Z\s]*$/.test(value.trim())) {
+        if (!value.trim()) {
+          error = "Name is required";
+        } else if (!/^[a-zA-Z\s]*$/.test(value.trim())) {
           error = "Name should only contain letters and spaces";
         }
         break;
 
       case "description":
-        if (!/^[a-zA-Z]*$/.test(value.trim())) {
-          error = "Description should only contain letters";
+        if (!value.trim()) {
+          error = "Description is required";
+        } else if (
+          !/^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]*$/.test(value.trim())
+        ) {
+          error = "Description contains invalid characters";
         }
         break;
 
@@ -110,10 +117,16 @@ const EditProduct = () => {
         }
         break;
 
+      case "offerPrice":
+        if (!/^\d+(\.\d{1,2})?$/.test(value) || parseFloat(value) <= 0) {
+          error = "Offer price must be a positive number";
+        }
+        break;
+
       default:
-        // Validate sizes
+        // Validate sizes. An empty box means no stock for that size.
         if (name.startsWith("sizes.")) {
-          if (!/^\d+$/.test(value) || parseInt(value) < 0) {
+          if (value !== "" && !/^\d+$/.test(value)) {
             error = "Stock must be a non-negative integer";
           }
         }
@@ -214,8 +227,15 @@ const EditProduct = () => {
       const error = validateField(`sizes.${size}`, stock);
       if (error) newErrors[`sizes.${size}`] = error;
     });
+    if (
+      !newErrors.price &&
+      !newErrors.offerPrice &&
+      Number(product.offerPrice) > Number(product.price)
+    ) {
+      newErrors.offerPrice = "Offer price can't be more than the regular price";
+    }
 
-    if (Object.keys(newErrors).length < 0) {
+    if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       toast("Please correct the errors before submitting.");
       return;
@@ -270,7 +290,7 @@ const EditProduct = () => {
       }
     } catch (error) {
       console.error("Error:", error);
-      toast.error("Error updating product.");
+      toast.error(error.response?.data?.message || "Error updating product.");
     }
   };
 
@@ -351,11 +371,11 @@ const EditProduct = () => {
                 onChange={handleChange}
                 // error={errors.description}
               />
-              {/* {errors.description && (
+              {errors.description && (
                 <p className="text-red-500 text-sm mt-1">
                   {errors.description}
                 </p>
-              )} */}
+              )}
 
               <Input
                 placeholder="₹ 1399"

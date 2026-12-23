@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-export function ReturnRequestModal({ isOpen, onClose, returnRequest, onApprove, onReject }) {
+export function ReturnRequestModal({ isOpen, onClose, returnRequest, onApprove, onReject, isSubmitting = false }) {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent>
@@ -30,11 +30,11 @@ export function ReturnRequestModal({ isOpen, onClose, returnRequest, onApprove, 
           </div>
         </div>
         <DialogFooter>
-          <Button onClick={onReject} variant="outline">
+          <Button onClick={onReject} variant="outline" disabled={isSubmitting}>
             Reject
           </Button>
-          <Button onClick={onApprove}>
-            Approve
+          <Button onClick={onApprove} disabled={isSubmitting}>
+            {isSubmitting ? "Saving..." : "Approve"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -94,6 +94,24 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Storefront typeface. Admin pages keep Inter: the html.admin rule below
+     is more specific, so it wins there. */
+  body {
+    font-family: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  /* Storefront typeface. Admin pages keep Inter (the html.admin rule below
+     is more specific and wins there). */
+  body {
+    font-family: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
   /* Admin panel typeface (App.jsx adds the "admin" class on /admin pages).
      Inter with tabular-friendly, slightly more legible alternates. */
   html.admin body {

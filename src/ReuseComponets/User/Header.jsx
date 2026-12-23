@@ -1,19 +1,36 @@
-import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { useSelector } from "react-redux";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { toast } from "sonner";
+import {
+  Heart,
+  LogOut,
+  Menu,
+  ShoppingBag,
+  ShoppingCart,
+  User,
+  Wallet,
+} from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { logoutUser } from "../../redux/UserSlice";
-import { useDispatch } from "react-redux";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/ReuseComponets/common/Brand";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -25,61 +42,77 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import {
-  Menu,
-  Search,
-  User,
-  LogOut,
-  ShoppingBag,
-  Heart,
-  ShoppingCart,
-} from "lucide-react";
+
+const NAV_LINKS = [
+  { to: "/", label: "Home", end: true },
+  { to: "/shop", label: "Shop" },
+  { to: "/story", label: "Our story" },
+  { to: "/contact", label: "Contact" },
+];
+
+const ACCOUNT_LINKS = [
+  { to: "/profile", label: "My account", icon: User },
+  { to: "/profile/orders", label: "My orders", icon: ShoppingBag },
+  { to: "/profile/wallet", label: "Wallet", icon: Wallet },
+];
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+function CountBadge({ count }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-900 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white"
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+function IconLink({ to, label, count, className, children }) {
+  return (
+    <Link
+      to={to}
+      aria-label={count ? `${label} (${count})` : label}
+      title={label}
+      className={cn(
+        "relative inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-foreground",
+        focusRing,
+        className
+      )}
+    >
+      {children}
+      <CountBadge count={count} />
+    </Link>
+  );
+}
 
 export default function Header() {
-  const [count, setCount] = useState(0);
+  const [cartCount, setCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
-  const userId = useSelector((state) => state.user.userInfo);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const user = useSelector((state) => state.user.userInfo);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (userId) {
-      fetchCart();
-      fetchWishlist();
-    }
-  }, [userId]);
-
-  const fetchCart = async () => {
-    try {
-      const response = await axiosInstance.get(
-        `/users/cartLength/${userId.id}`
-      );
-      setCount(response.data.productCount);
-    } catch (error) {
-      console.error("Error fetching cart:", error);
-      if (error.response) {
-        console.error(error.response.data.message);
-      }
-    }
-  };
-
-  const fetchWishlist = async () => {
-    try {
-      const response = await axiosInstance.get(
-        `/users/wishlist/length/${userId.id}`
-      );
-      setWishlistCount(response.data.wishlist_length);
-    } catch (error) {
-      if(error.response?.status === 404){
-        setWishlistCount(0);
-      }else{
-        console.error("Error fetching cart:", error);
-      }
-      
-    }
-  };
+    if (!user?.id) return;
+    axiosInstance
+      .get(`/users/cartLength/${user.id}`)
+      .then((response) => setCartCount(response.data.productCount ?? 0))
+      .catch((error) => console.error("Error fetching cart:", error));
+    axiosInstance
+      .get(`/users/wishlist/length/${user.id}`)
+      .then((response) => setWishlistCount(response.data.wishlist_length ?? 0))
+      .catch((error) => {
+        if (error.response?.status === 404) setWishlistCount(0);
+        else console.error("Error fetching wishlist:", error);
+      });
+  }, [user?.id]);
 
   const handleLogout = async () => {
     try {
@@ -88,212 +121,234 @@ export default function Header() {
         dispatch(logoutUser());
         localStorage.removeItem("userInfo");
         navigate("/");
-        toast.success("User Logged out successfully..");
+        toast.success("You're logged out.");
       } else {
         toast.error("Failed to log out. Please try again.");
       }
     } catch (err) {
       console.error("Logout error:", err);
-      toast.error("An error occurred during logout.");
+      toast.error("Something went wrong while logging out.");
     }
   };
 
-  const handleProfileClick = () => {
-    navigate("/profile");
-  };
-
-  const handleCartClick = () => {
-    navigate("/cart");
-  };
-
-  const handleOrderClick = () => {
-    navigate("/profile/orders");
-  };
-
-  const handleWishlistClick = () => {
-    navigate("/wishlist");
-  };
+  const initial = (user?.name ?? "").trim().charAt(0).toUpperCase() || "U";
+  const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-white/95 shadow-md">
-      <div className="container mx-auto px-4">
-        <div className="flex h-16 items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center">
-            <Link to="/" className="font-bold text-xl tracking-wide">
-              <img
-                src="https://res.cloudinary.com/dupo7yv88/image/upload/v1732628978/logooo_vr8eur.png"
-                alt="Logo"
-                className="w-20 h-auto"
-              />
-            </Link>
-          </div>
+    <header className="sticky top-0 z-50 w-full border-b bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+      <div className="container mx-auto flex h-16 items-center gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Logo */}
+        <Link to="/" className={cn("shrink-0 rounded-md", focusRing)} aria-label="Cozway home">
+          <BrandLogo />
+        </Link>
 
-          {/* Navigation Links - Hidden on mobile */}
-          <nav className="hidden md:flex items-center space-x-4">
-            <Link
-              to="/"
-              className="text-sm font-medium text-muted-foreground hover:text-primary"
+        {/* Desktop navigation */}
+        <nav aria-label="Main" className="mx-auto hidden items-center gap-8 md:flex">
+          {NAV_LINKS.map(({ to, label, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                cn(
+                  "relative rounded-sm py-1 text-sm font-medium transition-colors hover:text-foreground",
+                  "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity",
+                  isActive
+                    ? "text-foreground after:opacity-100"
+                    : "text-muted-foreground after:opacity-0",
+                  focusRing
+                )
+              }
             >
-              Home
-            </Link>
-            <Link
-              to="/shop"
-              className="text-sm font-medium text-muted-foreground hover:text-primary"
-            >
-              Shop
-            </Link>
-            <Link
-              to="/story"
-              className="text-sm font-medium text-muted-foreground hover:text-primary"
-            >
-              Our Story
-            </Link>
-            <Link
-              to="/contact"
-              className="text-sm font-medium text-muted-foreground hover:text-primary"
-            >
-              Contact Us
-            </Link>
-          </nav>
+              {label}
+            </NavLink>
+          ))}
+        </nav>
 
-          <div className="flex items-center space-x-2 sm:space-x-4">
-            <div className="relative">
-              <Button
-                onClick={handleCartClick}
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-primary"
-              >
-                <ShoppingCart className="h-5 w-5" />
-              </Button>
-              {userId && count > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="absolute -top-2 -right-2 px-2 py-1 text-xs font-bold rounded-full"
-                >
-                  {count}
-                </Badge>
-              )}
-            </div>
+        {/* Actions */}
+        <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <IconLink
+            to="/wishlist"
+            label="Wishlist"
+            count={user ? wishlistCount : 0}
+            className="hidden md:inline-flex"
+          >
+            <Heart className="h-5 w-5" aria-hidden="true" />
+          </IconLink>
+          <IconLink to="/cart" label="Cart" count={user ? cartCount : 0}>
+            <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+          </IconLink>
 
-            <div className="relative">
-              <Button
-                onClick={handleWishlistClick}
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-primary"
-              >
-                <Heart className="h-5 w-5" />
-              </Button>
-              {userId && wishlistCount > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="absolute -top-2 -right-2 px-2 py-1 text-xs font-bold rounded-full"
-                >
-                  {wishlistCount}
-                </Badge>
-              )}
-            </div>
-            {userId ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="relative h-8 w-8 rounded-full"
-                  >
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={userId.name} alt={userId.name} />
-                      <AvatarFallback>{userId.name.charAt(0)}</AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end" forceMount>
-                  <DropdownMenuItem onClick={handleProfileClick}>
-                    <User className="mr-2 h-4 w-4" />
-                    <span>Account</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleOrderClick}>
-                    <ShoppingBag className="mr-2 h-4 w-4" />
-                    <span>My Orders</span>
-                  </DropdownMenuItem>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                        <LogOut className="mr-2 h-4 w-4" />
-                        <span>Log out</span>
-                      </DropdownMenuItem>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure you want to log out?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          This action will end your current session. You'll need to log in again to access your account.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleLogout}>Log out</AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Link to="/login" className="block">
-                <Button className="hidden sm:inline-flex">Login</Button>
-              </Link>
-            )}
-
-            {/* Mobile Menu */}
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="ghost" className="md:hidden" size="icon">
-                  <Menu className="h-5 w-5" />
-                  <span className="sr-only">Toggle menu</span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right">
-                <nav className="flex flex-col space-y-4">
-                  <Link
-                    to="/"
-                    className="text-sm font-medium hover:text-primary"
-                  >
-                    Home
-                  </Link>
-                  <Link
-                    to="/shop"
-                    className="text-sm font-medium hover:text-primary"
-                  >
-                    Shop
-                  </Link>
-                  <Link
-                    to="/our-story"
-                    className="text-sm font-medium hover:text-primary"
-                  >
-                    Our Story
-                  </Link>
-                  <Link
-                    to="/contact-us"
-                    className="text-sm font-medium hover:text-primary"
-                  >
-                    Contact Us
-                  </Link>
-                  {!userId && (
-                    <Link
-                      to="/login"
-                      className="text-sm font-medium hover:text-primary"
-                    >
-                      Login
-                    </Link>
+          {user ? (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Account menu"
+                  className={cn(
+                    "inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-muted",
+                    focusRing
                   )}
-                </nav>
-              </SheetContent>
-            </Sheet>
-          </div>
+                >
+                  <Avatar className="h-8 w-8">
+                    <AvatarFallback className="bg-neutral-900 text-sm font-medium text-white">
+                      {initial}
+                    </AvatarFallback>
+                  </Avatar>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56" align="end" sideOffset={8}>
+                <DropdownMenuLabel className="font-normal">
+                  <p className="truncate text-sm font-medium">{user.name}</p>
+                  {user.email && (
+                    <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                  )}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {ACCOUNT_LINKS.map(({ to, label, icon: Icon }) => (
+                  <DropdownMenuItem key={to} asChild className="cursor-pointer">
+                    <Link to={to}>
+                      <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
+                      {label}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onSelect={() => setLogoutOpen(true)}
+                >
+                  <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <IconLink to="/login" label="Log in" className="sm:hidden">
+                <User className="h-5 w-5" aria-hidden="true" />
+              </IconLink>
+              <Button asChild size="sm" className="ml-2 hidden h-9 rounded-full px-5 sm:inline-flex">
+                <Link to="/login">Log in</Link>
+              </Button>
+            </>
+          )}
+
+          {/* Mobile menu */}
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                aria-label="Open menu"
+                className={cn(
+                  "inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-foreground md:hidden",
+                  focusRing
+                )}
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </SheetTrigger>
+            <SheetContent side="right" className="flex w-[300px] flex-col gap-0 p-0 sm:w-[340px]">
+              <SheetHeader className="border-b px-5 py-4 text-left">
+                <SheetTitle className="text-base">Menu</SheetTitle>
+                <SheetDescription className="sr-only">Site navigation</SheetDescription>
+              </SheetHeader>
+
+              <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-3 py-3">
+                <ul className="space-y-1">
+                  {NAV_LINKS.map(({ to, label, end }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        end={end}
+                        onClick={closeMenu}
+                        className={({ isActive }) =>
+                          cn(
+                            "flex h-11 items-center rounded-lg px-3 text-[15px] font-medium transition-colors hover:bg-muted",
+                            isActive ? "bg-muted text-foreground" : "text-foreground/80",
+                            focusRing
+                          )
+                        }
+                      >
+                        {label}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="my-3 border-t" />
+
+                <ul className="space-y-1">
+                  {[
+                    { to: "/wishlist", label: "Wishlist", icon: Heart, count: user ? wishlistCount : 0 },
+                    { to: "/cart", label: "Cart", icon: ShoppingCart, count: user ? cartCount : 0 },
+                    ...(user ? ACCOUNT_LINKS : []),
+                  ].map(({ to, label, icon: Icon, count }) => (
+                    <li key={to}>
+                      <Link
+                        to={to}
+                        onClick={closeMenu}
+                        className={cn(
+                          "flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-foreground/80 transition-colors hover:bg-muted hover:text-foreground",
+                          focusRing
+                        )}
+                      >
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                        <span className="flex-1">{label}</span>
+                        {count > 0 && (
+                          <span className="rounded-full bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white">
+                            {count}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+
+              <div className="border-t p-4">
+                {user ? (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      closeMenu();
+                      setLogoutOpen(true);
+                    }}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Log out
+                  </Button>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button asChild variant="outline">
+                      <Link to="/signup" onClick={closeMenu}>Sign up</Link>
+                    </Button>
+                    <Button asChild>
+                      <Link to="/login" onClick={closeMenu}>Log in</Link>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
         </div>
       </div>
+
+      <AlertDialog open={logoutOpen} onOpenChange={setLogoutOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Log out of Cozway?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You&apos;ll need to log in again to see your cart, wishlist and orders.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogout}>Log out</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </header>
   );
 }
-

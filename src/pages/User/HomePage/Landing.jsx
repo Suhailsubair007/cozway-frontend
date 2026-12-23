@@ -1,60 +1,40 @@
-import { motion } from 'framer-motion';
 import Footer from "@/ReuseComponets/User/Footer";
 import Header from "@/ReuseComponets/User/Header";
-import NewArrivals from "@/ReuseComponets/User/NewArrivel";
 import HeroSection from "@/ReuseComponets/User/HeroSection";
-import TopSelling from "@/ReuseComponets/User/TopSelling";
-import ShopByCategories from "@/ReuseComponets/User/ShopByCategories";
+import ProductSection from "@/ReuseComponets/User/home/ProductSection";
+import StoreBenefits from "@/ReuseComponets/User/home/StoreBenefits";
 
 const Landing = () => {
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        duration: 0.5,
-        when: "beforeChildren",
-        staggerChildren: 0.2
-      }
-    }
-  };
-
-  const childVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.5
-      }
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-white">
+    <div className="flex min-h-screen flex-col bg-white">
       <Header />
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.div variants={childVariants}>
-          <HeroSection />
-        </motion.div>
-        <motion.div variants={childVariants}>
-          <ShopByCategories />
-        </motion.div>
-        <motion.div variants={childVariants}>
-          <NewArrivals />
-        </motion.div>
-        <motion.div variants={childVariants}>
-          <TopSelling />
-        </motion.div>
-      </motion.div>
+      <main className="flex-1">
+        <h1 className="sr-only">Cozway: men&apos;s shirts</h1>
+        <HeroSection />
+        <StoreBenefits />
+        <ProductSection
+          id="new-arrivals"
+          title="New arrivals"
+          subtitle="The latest shirts in the store."
+          endpoint="/users/latest"
+        />
+        <ProductSection
+          id="casual"
+          title="Casual collection"
+          subtitle="Easy everyday shirts, tucked or untucked."
+          endpoint="/users/casual"
+          className="bg-neutral-50"
+        />
+        <ProductSection
+          id="formal"
+          title="Formal collection"
+          subtitle="Sharp shirts for work and occasions."
+          endpoint="/users/formal"
+        />
+      </main>
       <Footer />
     </div>
   );
 };
 
 export default Landing;
-

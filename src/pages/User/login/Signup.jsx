@@ -1,123 +1,156 @@
 import { useState } from "react";
-import { Formik, Form, Field, ErrorMessage } from "formik";
-import axiosInstance from "../../../config/axiosConfig";
+import { Link, useNavigate } from "react-router-dom";
+import { useDispatch } from "react-redux";
+import { useFormik } from "formik";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import axiosInstance from "../../../config/axiosConfig";
+import { setUserDetails } from "../../../redux/UserSlice";
+import { SignupValidation } from "../../../utils/Validations";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { OTPVerification } from "./OTPVerification";
-import { useNavigate } from "react-router-dom";
-import { GoogleLogin } from "@react-oauth/google";
-import { setUserDetails } from "../../../redux/UserSlice";
-import { useDispatch } from "react-redux";
-import {SignupValidation} from '../../../utils/Validations'
+import AuthLayout, {
+  FieldError,
+  GoogleButton,
+  OrDivider,
+  PasswordInput,
+} from "@/ReuseComponets/User/auth/AuthLayout";
+import { OtpForm } from "./OTPVerification";
+
+const linkClass = "font-medium text-foreground underline-offset-4 hover:underline";
+
+// One short screen per step. `fields` are validated before moving on.
+const STEPS = [
+  {
+    label: "Email",
+    title: "Create your account",
+    subtitle: "Start with your email, or sign up with Google.",
+    fields: ["email"],
+  },
+  {
+    label: "Your details",
+    title: "Tell us about you",
+    subtitle: "Your name and mobile number.",
+    fields: ["name", "phone"],
+  },
+  {
+    label: "Password",
+    title: "Create a password",
+    subtitle: "You'll use it with your email to log in.",
+    fields: ["password", "confirmPassword"],
+  },
+  { label: "Verify email", title: "Verify your email", fields: [] },
+];
+const PASSWORD_STEP = 2;
+const VERIFY_STEP = 3;
+
+function StepIndicator({ step }) {
+  return (
+    <div>
+      <div className="flex gap-1.5" aria-hidden="true">
+        {STEPS.map((s, i) => (
+          <span
+            key={s.label}
+            className={cn(
+              "h-1 flex-1 rounded-full transition-colors duration-300",
+              i <= step ? "bg-foreground" : "bg-muted"
+            )}
+          />
+        ))}
+      </div>
+      <p className="mt-3 text-xs font-medium text-muted-foreground">
+        Step {step + 1} of {STEPS.length} · {STEPS[step].label}
+      </p>
+    </div>
+  );
+}
 
 export default function SignUp() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isOTPDialogOpen, setIsOTPDialogOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [emailTaken, setEmailTaken] = useState(false);
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const reduceMotion = useReducedMotion();
 
-  const handleSignUp = async (values, { setSubmitting }) => {
-    const { name, email, phone, password } = values;
+  const formik = useFormik({
+    initialValues: { name: "", email: "", phone: "", password: "", confirmPassword: "" },
+    validationSchema: SignupValidation,
+    onSubmit: () => {},
+  });
+  const { values } = formik;
+  const accountData = () => ({
+    name: values.name,
+    email: values.email.trim(),
+    phone: values.phone,
+    password: values.password,
+  });
 
-    const signUpData = {
-      name,
-      email,
-      phone,
-      password,
-    };
-
+  // Send the email code; an email that's already registered goes back to step 1.
+  const sendCode = async () => {
+    setSending(true);
     try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/send-otp", signUpData);
-
-      if (response.status === 200) {
-        setIsOTPDialogOpen(true);
-        toast("OTP sent to your email.");
-      } else {
-        alert("Failed to send OTP.");
-      }
+      await axiosInstance.post("/users/send-otp", accountData());
+      setStep(VERIFY_STEP);
+      toast.success("We've sent a code to your email.");
     } catch (error) {
-      if (error.response && error.response.status === 409) {
-        toast("Email ID already exists!");
+      if (error.response?.status === 409) {
+        setEmailTaken(true);
+        setStep(0);
       } else {
         console.error("Error sending OTP:", error);
-        toast("Error sending OTP. Please try again later.");
+        toast.error("Couldn't send the code. Please try again.");
       }
     } finally {
-      setLoading(false);
-      setSubmitting(false);
+      setSending(false);
     }
   };
 
-  const handleOTPVerify = async (otp, values) => {
-    const { name, email, phone, password } = values;
-    const signUpWithOtpData = {
-      name,
-      email,
-      phone,
-      password,
-      otp,
-    };
+  const handleContinue = async (e) => {
+    e.preventDefault();
+    const { fields } = STEPS[step];
+    const errors = await formik.validateForm();
+    formik.setTouched(
+      { ...formik.touched, ...Object.fromEntries(fields.map((f) => [f, true])) },
+      false
+    );
+    if (fields.some((f) => errors[f]) || (step === 0 && emailTaken)) return;
+    if (step === PASSWORD_STEP) await sendCode();
+    else setStep(step + 1);
+  };
 
+  const handleVerify = async (otp) => {
+    setVerifying(true);
     try {
-      setLoading(true);
       const response = await axiosInstance.post(
         "/users/signup",
-        signUpWithOtpData,
-        {
-          withCredentials: true,
-        }
+        { ...accountData(), otp },
+        { withCredentials: true }
       );
-
       if (response.status === 201) {
         navigate("/login");
-        toast("Signup successful! Please log in.");
-      } else {
-        alert("Invalid OTP or failed to signup.");
+        toast.success("Account created. Please log in.");
       }
     } catch (error) {
       console.error("Error verifying OTP:", error);
-      toast("Error verifying OTP. Please try again.");
+      toast.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
     } finally {
-      setLoading(false);
+      setVerifying(false);
     }
   };
 
-  const resendOtp = async (values) => {
-    const { name, email, phone, password } = values;
-
-    const signUpData = {
-      name,
-      email,
-      phone,
-      password,
-    };
-
+  const resendCode = async () => {
     try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/send-otp", signUpData, {
-        withCredentials: true,
-      });
-      if (response.status === 200) {
-        toast("OTP resent to your email.");
-      } else {
-        alert("Failed to resend OTP.");
-      }
+      await axiosInstance.post("/users/send-otp", accountData());
+      toast.success("We've sent a new code.");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      toast("Error resending OTP. Please try again later.");
-    } finally {
-      setLoading(false);
+      toast.error("Couldn't resend the code. Please try again.");
     }
-  };
-
-  const handleLoginNavigate = () => {
-    navigate("/login");
   };
 
   const handleGoogleSignup = async (credentialResponse) => {
@@ -125,199 +158,186 @@ export default function SignUp() {
       const response = await axiosInstance.post(
         "/users/auth/google-signup",
         { credential: credentialResponse.credential },
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
+        { headers: { "Content-Type": "application/json" } }
       );
-
       dispatch(setUserDetails(response.data.user));
-      toast("Google Signup successful!");
-      navigate("/home");
+      toast.success("Welcome to Cozway!");
+      navigate("/");
     } catch (error) {
-      console.error("Error signing in with Google:", error);
-      toast("Error signing in with Google. Please try again.");
+      console.error("Error signing up with Google:", error);
+      toast.error(error.response?.data?.message ?? "Google sign-up failed. Please try again.");
     }
   };
 
-  return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-background">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold">cozway.com</h1>
-          <h2 className="text-3xl font-bold mt-6 mb-6">Sign up</h2>
-        </div>
-        <Formik
-          initialValues={{
-            name: "",
-            email: "",
-            phone: "",
-            password: "",
-            confirmPassword: "",
-          }}
-          validationSchema={SignupValidation}
-          onSubmit={handleSignUp}
-        >
-          {({ isSubmitting, values }) => (
-            <Form className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="name">Full name</Label>
-                <Field
-                  as={Input}
-                  id="name"
-                  name="name"
-                  placeholder="Full name"
-                  required
-                />
-                <ErrorMessage
-                  name="name"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="email">Email</Label>
-                <Field
-                  as={Input}
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="Email"
-                  required
-                />
-                <ErrorMessage
-                  name="email"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="phone">Mobile Number</Label>
-                <Field
-                  as={Input}
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  placeholder="Mobile Number"
-                  onKeyPress={(e) => {
-                    // Allow only digits
-                    if (!/[0-9]/.test(e.key)) {
-                      e.preventDefault();
-                    }
-                  }}
-                  required
-                />
-                <ErrorMessage
-                  name="phone"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
+  const errorFor = (name) => (formik.touched[name] && formik.errors[name]) || null;
+  const fieldProps = (name) => ({
+    id: name,
+    name,
+    value: values[name],
+    onChange: formik.handleChange,
+    onBlur: formik.handleBlur,
+    "aria-invalid": Boolean(errorFor(name)),
+    "aria-describedby": errorFor(name) ? `${name}-error` : undefined,
+  });
 
-              <div className="space-y-1">
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Field
-                    as={Input}
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Password"
-                    required
+  const current = STEPS[step];
+  const subtitle =
+    step === VERIFY_STEP ? (
+      <>
+        Enter the 5-digit code we sent to{" "}
+        <span className="font-medium text-foreground">{values.email.trim()}</span>.
+      </>
+    ) : (
+      current.subtitle
+    );
+
+  const navButtons = (label) => (
+    <div className="flex gap-3 pt-2">
+      {step > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setStep(step - 1)}
+          disabled={sending}
+          className="h-11 rounded-full px-5"
+        >
+          <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
+          Back
+        </Button>
+      )}
+      <Button type="submit" disabled={sending} className="h-11 flex-1 rounded-full">
+        {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+        {sending ? "Sending code…" : label}
+      </Button>
+    </div>
+  );
+
+  return (
+    <AuthLayout
+      above={<StepIndicator step={step} />}
+      title={current.title}
+      subtitle={subtitle}
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link to="/login" className={linkClass}>
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, x: reduceMotion ? 0 : 16 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: reduceMotion ? 0 : -16 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+        >
+          {step === 0 && (
+            <>
+              <GoogleButton text="signup_with" onSuccess={handleGoogleSignup} />
+              <OrDivider>or continue with email</OrDivider>
+              <form onSubmit={handleContinue} noValidate className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    {...fieldProps("email")}
+                    onChange={(e) => {
+                      setEmailTaken(false);
+                      formik.handleChange(e);
+                    }}
+                    aria-invalid={Boolean(errorFor("email")) || emailTaken}
+                    type="email"
+                    autoComplete="email"
+                    autoFocus
+                    placeholder="you@example.com"
+                    className="h-11"
                   />
-                  <button
-                    type="button"
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOffIcon className="h-4 w-4 text-gray-400" />
+                  <FieldError id="email-error">
+                    {emailTaken ? (
+                      <>
+                        An account with this email already exists.{" "}
+                        <Link to="/login" className="font-medium underline underline-offset-4">
+                          Log in instead
+                        </Link>
+                      </>
                     ) : (
-                      <EyeIcon className="h-4 w-4 text-gray-400" />
+                      errorFor("email")
                     )}
-                  </button>
+                  </FieldError>
                 </div>
-                <ErrorMessage
-                  name="password"
-                  component="div"
-                  className="text-red-500 text-sm"
+                {navButtons("Continue")}
+              </form>
+            </>
+          )}
+
+          {step === 1 && (
+            <form onSubmit={handleContinue} noValidate className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Full name</Label>
+                <Input {...fieldProps("name")} autoComplete="name" autoFocus className="h-11" />
+                <FieldError id="name-error">{errorFor("name")}</FieldError>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="phone">Mobile number</Label>
+                <Input
+                  {...fieldProps("phone")}
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  className="h-11"
+                  onChange={(e) => formik.setFieldValue("phone", e.target.value.replace(/\D/g, ""))}
                 />
+                <FieldError id="phone-error">{errorFor("phone")}</FieldError>
+              </div>
+              {navButtons("Continue")}
+            </form>
+          )}
+
+          {step === PASSWORD_STEP && (
+            <form onSubmit={handleContinue} noValidate className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <PasswordInput {...fieldProps("password")} autoComplete="new-password" autoFocus />
+                {errorFor("password") ? (
+                  <FieldError id="password-error">{errorFor("password")}</FieldError>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    At least 8 characters, with upper and lower case letters, a number and a
+                    symbol (@$!%*?&).
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">Confirm password</Label>
-                <div className="relative">
-                  <Field
-                    as={Input}
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    type={showConfirmPassword ? "text" : "password"}
-                    placeholder="Confirm password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOffIcon className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <EyeIcon className="h-4 w-4 text-gray-400" />
-                    )}
-                  </button>
-                </div>
-                <ErrorMessage
-                  name="confirmPassword"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
+                <PasswordInput {...fieldProps("confirmPassword")} autoComplete="new-password" />
+                <FieldError id="confirmPassword-error">{errorFor("confirmPassword")}</FieldError>
               </div>
-              <div className="text-sm text-center">
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  onClick={handleLoginNavigate}
-                  className="font-medium text-primary hover:underline"
-                >
-                  Log in
-                </button>
-              </div>
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={loading || isSubmitting}
-              >
-                {loading || isSubmitting ? "Sending OTP..." : "Sign Up"}
-              </Button>
-
-              <OTPVerification
-                isOpen={isOTPDialogOpen}
-                onClose={() => setIsOTPDialogOpen(false)}
-                onVerify={(otp) => handleOTPVerify(otp, values)}
-                email={values.email}
-                resendOtp={() => resendOtp(values)}
-              />
-            </Form>
+              {navButtons("Create account")}
+            </form>
           )}
-        </Formik>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 text-muted-foreground pb-6">
-              Or Register with
-            </span>
-          </div>
-        </div>
-      </div>
-      <GoogleLogin
-        onSuccess={handleGoogleSignup}
-        onError={() => {
-        }}
-      />
-    </div>
+          {step === VERIFY_STEP && (
+            <div className="space-y-4">
+              <OtpForm
+                onVerify={handleVerify}
+                resendOtp={resendCode}
+                loading={verifying}
+                submitLabel="Verify and finish"
+              />
+              <p className="text-center text-sm text-muted-foreground">
+                Wrong email?{" "}
+                <button type="button" onClick={() => setStep(0)} className={linkClass}>
+                  Change it
+                </button>
+              </p>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </AuthLayout>
   );
 }

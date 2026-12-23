@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
-import { BrandMark, BrandWordmark } from "@/ReuseComponets/Admin/common/Brand";
+import { BrandWordmark } from "@/ReuseComponets/Admin/common/Brand";
 import { BreadcrumbSlotContext } from "@/ReuseComponets/Admin/common/layoutContext";
 
 // Grouped like a standard store admin. Labels are plural nouns matching each
@@ -202,15 +202,14 @@ function AdminSidebar({ admin, onLogoutClick }) {
       <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            {/* Brand: a link to the dashboard. Collapsed, only the mark shows. */}
+            {/* Brand: a link to the dashboard. Hidden while the sidebar is collapsed. */}
             <SidebarMenuButton
               asChild
               size="lg"
               tooltip="Go to dashboard"
-              className="group-data-[collapsible=icon]:!p-0"
+              className="group-data-[collapsible=icon]:hidden"
             >
               <Link to="/admin/dashboard" aria-label="cozway.com admin, go to dashboard">
-                <BrandMark />
                 <BrandWordmark />
               </Link>
             </SidebarMenuButton>

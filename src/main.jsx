@@ -3,6 +3,7 @@ import { Provider } from "react-redux";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
+import "@fontsource-variable/plus-jakarta-sans";
 import App from "./App.jsx";
 import "./index.css";
 import store from "./redux/Store.jsx";

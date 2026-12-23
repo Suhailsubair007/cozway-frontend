@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import useAdminTitle from "@/ReuseComponets/Admin/common/useAdminTitle";
-import { BrandMark, BrandWordmark } from "@/ReuseComponets/Admin/common/Brand";
+import { BrandWordmark } from "@/ReuseComponets/Admin/common/Brand";
 import { setAdminDetails } from "../../redux/AdminSlice";
 
 const AdminLogin = () => {
@@ -64,8 +64,7 @@ const AdminLogin = () => {
     <div className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-12">
       <Card className="w-full max-w-sm shadow-sm">
         <CardHeader className="space-y-4 pb-4 text-center">
-          <div className="flex items-center justify-center gap-2.5">
-            <BrandMark />
+          <div className="flex items-center justify-center">
             <BrandWordmark tagline={null} />
           </div>
           <div className="space-y-1">

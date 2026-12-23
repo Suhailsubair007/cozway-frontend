@@ -1,160 +1,88 @@
-'use client'
-
-import { useState } from "react";
-import { Formik, Form, Field, ErrorMessage } from "formik";
+import { useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useFormik } from "formik";
 import * as Yup from "yup";
-import axiosInstance from "../../../config/axiosConfig";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import axiosInstance from "../../../config/axiosConfig";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
-import { useNavigate, useLocation } from "react-router-dom";
+import AuthLayout, { FieldError, PasswordInput } from "@/ReuseComponets/User/auth/AuthLayout";
 
 const validationSchema = Yup.object({
   newPassword: Yup.string()
-    .required("New password is required")
-    .min(6, "Password must be at least 6 characters"),
+    .required("Enter a new password")
+    .min(6, "Use at least 6 characters"),
   confirmPassword: Yup.string()
-    .oneOf([Yup.ref("newPassword"), null], "Passwords must match")
-    .required("Confirm password is required"),
+    .oneOf([Yup.ref("newPassword"), null], "Passwords don't match")
+    .required("Confirm your new password"),
 });
 
 export default function ResetPassword() {
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const location = useLocation();
-  const email = location.state?.email;
+  const email = useLocation().state?.email;
 
-  const handleResetPassword = async (values, { setSubmitting }) => {
-    const { newPassword } = values;
-
+  // Only reachable after verifying the emailed code.
+  useEffect(() => {
     if (!email) {
-      toast.error("Email not found. Please start the password reset process again.");
-      navigate("/forgot-password");
-      return;
+      toast.error("Please start the password reset again.");
+      navigate("/forgotPassword", { replace: true });
     }
+  }, [email, navigate]);
 
-    try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/reset-password", { email, newPassword });
-
-      if (response.status === 200) {
-        toast.success("Password reset successfully!");
+  const formik = useFormik({
+    initialValues: { newPassword: "", confirmPassword: "" },
+    validationSchema,
+    onSubmit: async ({ newPassword }) => {
+      try {
+        await axiosInstance.post("/users/reset-password", { email, newPassword });
+        toast.success("Password updated. Please log in.");
         navigate("/login");
-      } else {
-        toast.error("Failed to reset password. Please try again.");
+      } catch (error) {
+        console.error("Error resetting password:", error);
+        toast.error(error.response?.data?.message ?? "Couldn't reset your password. Please try again.");
       }
-    } catch (error) {
-      console.error("Error resetting password:", error);
-      toast.error("Error resetting password. Please try again later.");
-    } finally {
-      setLoading(false);
-      setSubmitting(false);
-    }
-  };
+    },
+  });
+
+  const errorFor = (name) => (formik.touched[name] && formik.errors[name]) || null;
+  const fieldProps = (name) => ({
+    id: name,
+    name,
+    value: formik.values[name],
+    onChange: formik.handleChange,
+    onBlur: formik.handleBlur,
+    autoComplete: "new-password",
+    "aria-invalid": Boolean(errorFor(name)),
+    "aria-describedby": errorFor(name) ? `${name}-error` : undefined,
+  });
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-background">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold">cozway.com</h1>
-          <h2 className="text-3xl font-bold mt-6 mb-2">Reset Password</h2>
-          <p className="text-muted-foreground mb-6">
-            Enter your new password below to reset your account password.
-          </p>
+    <AuthLayout
+      title="Choose a new password"
+      subtitle={email ? <>For <span className="font-medium text-foreground">{email}</span></> : null}
+      footer={
+        <Link to="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+          Back to log in
+        </Link>
+      }
+    >
+      <form onSubmit={formik.handleSubmit} noValidate className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="newPassword">New password</Label>
+          <PasswordInput {...fieldProps("newPassword")} />
+          <FieldError id="newPassword-error">{errorFor("newPassword")}</FieldError>
         </div>
-        <Formik
-          initialValues={{
-            newPassword: "",
-            confirmPassword: "",
-          }}
-          validationSchema={validationSchema}
-          onSubmit={handleResetPassword}
-        >
-          {({ isSubmitting }) => (
-            <Form className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="newPassword">New Password</Label>
-                <div className="relative">
-                  <Field
-                    as={Input}
-                    id="newPassword"
-                    name="newPassword"
-                    type={showNewPassword ? "text" : "password"}
-                    placeholder="Enter new password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                  >
-                    {showNewPassword ? (
-                      <EyeOffIcon className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <EyeIcon className="h-4 w-4 text-gray-400" />
-                    )}
-                  </button>
-                </div>
-                <ErrorMessage
-                  name="newPassword"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                <div className="relative">
-                  <Field
-                    as={Input}
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    type={showConfirmPassword ? "text" : "password"}
-                    placeholder="Confirm new password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOffIcon className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <EyeIcon className="h-4 w-4 text-gray-400" />
-                    )}
-                  </button>
-                </div>
-                <ErrorMessage
-                  name="confirmPassword"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={loading || isSubmitting}
-              >
-                {loading || isSubmitting ? "Resetting Password..." : "Reset Password"}
-              </Button>
-            </Form>
-          )}
-        </Formik>
-
-        <div className="text-center text-sm">
-          <button
-            type="button"
-            onClick={() => navigate("/login")}
-            className="text-primary hover:underline"
-          >
-            Back to Login
-          </button>
+        <div className="space-y-2">
+          <Label htmlFor="confirmPassword">Confirm new password</Label>
+          <PasswordInput {...fieldProps("confirmPassword")} />
+          <FieldError id="confirmPassword-error">{errorFor("confirmPassword")}</FieldError>
         </div>
-      </div>
-    </div>
+        <Button type="submit" disabled={formik.isSubmitting} className="h-11 w-full rounded-full">
+          {formik.isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {formik.isSubmitting ? "Saving…" : "Reset password"}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }

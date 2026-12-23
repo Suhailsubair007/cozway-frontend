@@ -1,147 +1,115 @@
 import { useState } from "react";
-import { Formik, Form, Field, ErrorMessage } from "formik";
+import { Link, useNavigate } from "react-router-dom";
+import { useFormik } from "formik";
 import * as Yup from "yup";
-import axiosInstance from "@/config/axiosConfig";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import AuthLayout, { FieldError } from "@/ReuseComponets/User/auth/AuthLayout";
 import { OTPVerification } from "./OTPVerification";
-import { useNavigate } from "react-router-dom";
 
 const validationSchema = Yup.object({
-  email: Yup.string()
-    .email("Invalid email address")
-    .required("Email is required"),
+  email: Yup.string().trim().email("Enter a valid email address").required("Enter your email"),
 });
 
 export default function ForgotPassword() {
   const [isOTPDialogOpen, setIsOTPDialogOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const navigate = useNavigate();
 
-  const handleSendOTP = async (values, { setSubmitting }) => {
-    const { email } = values;
+  const sendCode = (email) => axiosInstance.post("/users/reset", { email });
 
-    try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/reset", { email });
-
-      if (response.status === 200) {
+  const formik = useFormik({
+    initialValues: { email: "" },
+    validationSchema,
+    onSubmit: async ({ email }) => {
+      try {
+        await sendCode(email.trim());
         setIsOTPDialogOpen(true);
-        toast("OTP sent to your email.");
-      } else {
-        toast("Failed to send OTP.");
+        toast.success("We've sent a code to your email.");
+      } catch (error) {
+        console.error("Error sending OTP:", error);
+        formik.setFieldError(
+          "email",
+          error.response?.data?.message ?? "Couldn't send the code. Please try again."
+        );
       }
-    } catch (error) {
-      console.error("Error sending OTP:", error);
-      toast("Error sending OTP. Please try again later.");
-    } finally {
-      setLoading(false);
-      setSubmitting(false);
-    }
-  };
+    },
+  });
 
-  const handleOTPVerify = async (otp, email) => {
+  const handleOTPVerify = async (otp) => {
+    const email = formik.values.email.trim();
+    setVerifying(true);
     try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/verify", { email, otp });
-
-      if (response.status === 200) {
-        navigate("/reset-password", { state: { email } });
-        toast("OTP verified. Please reset your password.");
-      } else {
-        toast("Invalid OTP. Please try again.");
-      }
+      await axiosInstance.post("/users/verify", { email, otp });
+      setIsOTPDialogOpen(false);
+      navigate("/reset-password", { state: { email } });
+      toast.success("Code verified. Choose a new password.");
     } catch (error) {
       console.error("Error verifying OTP:", error);
-      toast("Error verifying OTP. Please try again.");
+      toast.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
     } finally {
-      setLoading(false);
+      setVerifying(false);
     }
   };
 
-  const resendOtp = async (email) => {
+  const resendOtp = async () => {
     try {
-      setLoading(true);
-      const response = await axiosInstance.post("/users/send-otp", { email });
-      if (response.status === 200) {
-        toast("OTP resent to your email.");
-      } else {
-        toast("Failed to resend OTP.");
-      }
+      await sendCode(formik.values.email.trim());
+      toast.success("We've sent a new code.");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      toast("Error resending OTP. Please try again later.");
-    } finally {
-      setLoading(false);
+      toast.error("Couldn't resend the code. Please try again.");
     }
   };
 
+  const error = formik.touched.email && formik.errors.email;
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4 bg-background">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold">cozway.com</h1>
-          <h2 className="text-3xl font-bold mt-6 mb-2">Forgot Password</h2>
-          <p className="text-muted-foreground mb-6">
-            Enter your email address and we'll send you an OTP to reset your password.
-          </p>
+    <AuthLayout
+      title="Forgot your password?"
+      subtitle="Enter the email you signed up with and we'll send you a code to reset it."
+      footer={
+        <Link to="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+          Back to log in
+        </Link>
+      }
+    >
+      <form onSubmit={formik.handleSubmit} noValidate className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            className="h-11"
+            value={formik.values.email}
+            onChange={formik.handleChange}
+            onBlur={formik.handleBlur}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "email-error" : undefined}
+          />
+          <FieldError id="email-error">{error}</FieldError>
         </div>
-        <Formik
-          initialValues={{
-            email: "",
-          }}
-          validationSchema={validationSchema}
-          onSubmit={handleSendOTP}
-        >
-          {({ isSubmitting, values }) => (
-            <Form className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="email">Email</Label>
-                <Field
-                  as={Input}
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="Enter your email"
-                  required
-                />
-                <ErrorMessage
-                  name="email"
-                  component="div"
-                  className="text-red-500 text-sm"
-                />
-              </div>
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={loading || isSubmitting}
-              >
-                {loading || isSubmitting ? "Sending OTP..." : "Send OTP"}
-              </Button>
+        <Button type="submit" disabled={formik.isSubmitting} className="h-11 w-full rounded-full">
+          {formik.isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {formik.isSubmitting ? "Sending code…" : "Send code"}
+        </Button>
+      </form>
 
-              <OTPVerification
-                isOpen={isOTPDialogOpen}
-                onClose={() => setIsOTPDialogOpen(false)}
-                onVerify={(otp) => handleOTPVerify(otp, values.email)}
-                email={values.email}
-                resendOtp={() => resendOtp(values.email)}
-              />
-            </Form>
-          )}
-        </Formik>
-
-        <div className="text-center text-sm">
-          <button
-            type="button"
-            onClick={() => navigate("/login")}
-            className="text-primary hover:underline"
-          >
-            Back to Login
-          </button>
-        </div>
-      </div>
-    </div>
+      <OTPVerification
+        isOpen={isOTPDialogOpen}
+        onClose={() => setIsOTPDialogOpen(false)}
+        onVerify={handleOTPVerify}
+        email={formik.values.email}
+        resendOtp={resendOtp}
+        loading={verifying}
+      />
+    </AuthLayout>
   );
 }

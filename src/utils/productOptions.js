@@ -91,8 +91,8 @@ export const CATEGORY_LIMITS = {
 
 // The home page has a section for these two category names (case ignored).
 export const HOME_SECTION_CATEGORIES = {
-  casual: "Casual Collections",
-  formal: "Formal Collections",
+  casual: "Casual collection",
+  formal: "Formal collection",
 };
 
 export const homeSectionFor = (categoryName) =>

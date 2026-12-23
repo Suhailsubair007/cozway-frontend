@@ -1,4 +1,5 @@
 import * as Yup from "yup";
+import { storeToday, toStoreDateInput } from "./storeDate";
 
 export const addressValidationSchema = Yup.object().shape({
   name: Yup.string()
@@ -90,54 +91,81 @@ export const addOfferValidationSchema = Yup.object({
     .strict(true),
 });
 
+// Coupon form rules. The backend checks the same things (see
+// controller/Admin/couponController.js).
+const MAX_COUPON_PERCENT = 80;
+
+const isBlank = (value) =>
+  value === undefined || value === null || String(value).trim() === "";
+
+// The number typed in a field, or NaN if it's blank or not a number.
+const toNumber = (value) => (isBlank(value) ? NaN : Number(value));
+
 export const validateCouponForm = (formData) => {
   const errors = {};
+  const code = String(formData.code ?? "").trim();
+  const isPercentage = formData.discount_type === "percentage";
 
-  if (!formData.code?.trim()) {
+  if (!code) {
     errors.code = "Coupon code is required";
-  } else if (!/^[A-Z0-9]+$/.test(formData.code)) {
+  } else if (!/^[A-Z0-9]+$/.test(code)) {
     errors.code = "Coupon code must be in capital letters and numbers only";
   }
 
-  if (!formData.description.trim()) {
+  if (isBlank(formData.description)) {
     errors.description = "Description is required";
   }
 
-  if (!formData.discount_value) {
+  const discountValue = toNumber(formData.discount_value);
+  if (isBlank(formData.discount_value)) {
     errors.discount_value = "Discount value is required";
-  } else if (
-    formData.discount_type === "percentage" &&
-    (formData.discount_value < 0 || formData.discount_value > 80)
-  ) {
-    errors.discount_value = "Percentage must be between 0 and 80";
+  } else if (!Number.isFinite(discountValue) || discountValue <= 0) {
+    errors.discount_value = "Discount value must be more than 0";
+  } else if (isPercentage && discountValue > MAX_COUPON_PERCENT) {
+    errors.discount_value = `Percentage cannot be more than ${MAX_COUPON_PERCENT}`;
   }
 
-  if (!formData.min_purchase_amount) {
+  const minPurchase = toNumber(formData.min_purchase_amount);
+  if (isBlank(formData.min_purchase_amount)) {
     errors.min_purchase_amount = "Minimum purchase amount is required";
+  } else if (!Number.isFinite(minPurchase) || minPurchase <= 0) {
+    errors.min_purchase_amount = "Minimum purchase amount must be more than 0";
+  } else if (
+    !isPercentage &&
+    !errors.discount_value &&
+    discountValue >= minPurchase
+  ) {
+    // Keeps the order total above zero.
+    errors.discount_value =
+      "A fixed discount must be less than the minimum purchase amount";
   }
 
-  if (!formData.max_discount_amount) {
-    errors.max_discount_amount = "Maximum discount amount is required";
-  }
-
-  if (formData.min_purchase_amount && formData.max_discount_amount) {
-    if (parseFloat(formData.max_discount_amount) > parseFloat(formData.min_purchase_amount)) {
-        errors.max_discount_amount = "Maximum discount cannot be greater than minimum purchase amount";
+  // The cap matters for percentage coupons; a fixed coupon may leave it empty.
+  // It may be more than the minimum purchase: 50% off a 2000 cart is 1000.
+  const maxDiscount = toNumber(formData.max_discount_amount);
+  if (isBlank(formData.max_discount_amount)) {
+    if (isPercentage) {
+      errors.max_discount_amount = "Maximum discount amount is required";
     }
-}
+  } else if (!Number.isFinite(maxDiscount) || maxDiscount <= 0) {
+    errors.max_discount_amount = "Maximum discount amount must be more than 0";
+  }
 
-  if (!formData.expiration_date) {
+  // The coupon works until the end of this day in India, so today is allowed.
+  const expiration = toStoreDateInput(formData.expiration_date);
+  if (isBlank(formData.expiration_date)) {
     errors.expiration_date = "Expiration date is required";
-  } else {
-    const expirationDate = new Date(formData.expiration_date);
-    const currentDate = new Date();
-    if (expirationDate <= currentDate) {
-      errors.expiration_date = "Expiration date must be in the future";
-    }
+  } else if (!expiration) {
+    errors.expiration_date = "Enter a valid date";
+  } else if (expiration < storeToday()) {
+    errors.expiration_date = "Expiration date cannot be in the past";
   }
 
-  if (!formData.usage_limit) {
+  const usageLimit = toNumber(formData.usage_limit);
+  if (isBlank(formData.usage_limit)) {
     errors.usage_limit = "Usage limit is required";
+  } else if (!Number.isInteger(usageLimit) || usageLimit < 1) {
+    errors.usage_limit = "Usage limit must be a whole number of at least 1";
   }
 
   return errors;

@@ -17,7 +17,32 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { validateCouponForm } from "../../utils/Validations";
+import { storeToday, toStoreDateInput } from "../../utils/storeDate";
 import { toast } from "sonner";
+
+const EMPTY_FORM = {
+  code: "",
+  description: "",
+  discount_type: "percentage",
+  discount_value: "",
+  min_purchase_amount: "",
+  max_discount_amount: "",
+  expiration_date: "",
+  usage_limit: "",
+};
+
+// Only the form fields, with nulls as "" and the date as the YYYY-MM-DD a
+// date input needs (the India day the coupon ends on).
+const toFormData = (coupon) => ({
+  code: coupon.code ?? "",
+  description: coupon.description ?? "",
+  discount_type: coupon.discount_type ?? "percentage",
+  discount_value: coupon.discount_value ?? "",
+  min_purchase_amount: coupon.min_purchase_amount ?? "",
+  max_discount_amount: coupon.max_discount_amount ?? "",
+  expiration_date: toStoreDateInput(coupon.expiration_date),
+  usage_limit: coupon.usage_limit ?? "",
+});
 
 export default function AdminEditCouponModal({
   isOpen,
@@ -25,32 +50,36 @@ export default function AdminEditCouponModal({
   onCouponEdited,
   couponId,
 }) {
-  const [formData, setFormData] = useState({
-    code: "",
-    description: "",
-    discount_type: "percentage",
-    discount_value: "",
-    min_purchase_amount: "",
-    max_discount_amount: "",
-    expiration_date: "",
-    usage_limit: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
 
+  // Each time it opens: clear the last coupon's values and errors, then load.
   useEffect(() => {
-    if (couponId && isOpen) {
-      fetchCouponDetails();
-    }
-  }, [couponId, isOpen]);
+    if (!couponId || !isOpen) return;
 
-  const fetchCouponDetails = async () => {
-    try {
-      const response = await axiosInstance.get(`/admin/coupen/${couponId}`);
-      setFormData(response.data.coupon);
-    } catch (error) {
-      console.error("Error fetching coupon details:", error);
-    }
-  };
+    let ignore = false;
+    setFormData(EMPTY_FORM);
+    setErrors({});
+
+    axiosInstance
+      .get(`/admin/coupen/${couponId}`)
+      .then((response) => {
+        if (!ignore) setFormData(toFormData(response.data.coupon));
+      })
+      .catch((error) => {
+        console.error("Error fetching coupon details:", error);
+        if (!ignore) {
+          toast.error(
+            error.response?.data?.message || "Failed to load the coupon"
+          );
+        }
+      });
+
+    // A slower response for a coupon opened earlier must not overwrite this one.
+    return () => {
+      ignore = true;
+    };
+  }, [couponId, isOpen]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -75,10 +104,7 @@ export default function AdminEditCouponModal({
 
     if (Object.keys(validationErrors).length === 0) {
       try {
-        const response = await axiosInstance.put(
-          `/admin/coupen/${couponId}`,
-          formData
-        );
+        await axiosInstance.put(`/admin/coupen/${couponId}`, formData);
         onCouponEdited();
         onClose();
       } catch (error) {
@@ -173,7 +199,10 @@ export default function AdminEditCouponModal({
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="maxDiscount">Maximum Discount Amount</Label>
+              <Label htmlFor="maxDiscount">
+                Maximum Discount Amount
+                {formData.discount_type === "fixed" && " (optional)"}
+              </Label>
               <Input
                 id="maxDiscount"
                 name="max_discount_amount"
@@ -197,11 +226,8 @@ export default function AdminEditCouponModal({
                 id="expiryDate"
                 name="expiration_date"
                 type="date"
-                value={
-                  formData.expiration_date
-                    ? formData.expiration_date.split("T")[0]
-                    : ""
-                }
+                min={storeToday()}
+                value={formData.expiration_date}
                 onChange={handleChange}
               />
               {errors.expiration_date && (

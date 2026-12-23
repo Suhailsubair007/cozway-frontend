@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { validateCouponForm } from "../../utils/Validations";
+import { storeToday } from "../../utils/storeDate";
 
 const EMPTY_FORM = {
   code: "",
@@ -162,7 +163,10 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="maxDiscount">Maximum Discount Amount</Label>
+              <Label htmlFor="maxDiscount">
+                Maximum Discount Amount
+                {formData.discount_type === "fixed" && " (optional)"}
+              </Label>
               <Input
                 id="maxDiscount"
                 name="max_discount_amount"
@@ -186,6 +190,7 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
                 id="expiryDate"
                 name="expiration_date"
                 type="date"
+                min={storeToday()}
                 value={formData.expiration_date}
                 onChange={handleChange}
               />

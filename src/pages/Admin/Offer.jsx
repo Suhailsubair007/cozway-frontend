@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AddOfferDialog from "@/ReuseComponets/Admin/AddOfferDialog";
+import { formatStoreDate } from "@/utils/storeDate";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,7 +77,7 @@ export default function Component() {
       fetchOffers();
     } catch (error) {
       console.error("Error deleting offer:", error);
-      toast.error("Failed to delete offer");
+      toast.error(error.response?.data?.message || "Failed to delete offer");
     } finally {
       setDeleteConfirmOpen(false);
       setOfferToDelete(null);
@@ -137,7 +138,7 @@ export default function Component() {
                   <TableHead>NAME</TableHead>
                   <TableHead>APPLIED PRODUCT</TableHead>
                   <TableHead>VALUE</TableHead>
-                  <TableHead>END DATE</TableHead>
+                  <TableHead>VALID UNTIL</TableHead>
                   <TableHead>ACTION</TableHead>
                 </TableRow>
               </TableHeader>
@@ -150,7 +151,7 @@ export default function Component() {
                     <TableCell>{product.target_name}</TableCell>
                     <TableCell>{product.offer_value}</TableCell>
                     <TableCell>
-                      {new Date(product.end_date).toLocaleDateString("en-GB")}
+                      {formatStoreDate(product.end_date)}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">
@@ -185,7 +186,7 @@ export default function Component() {
                   <TableHead>NAME</TableHead>
                   <TableHead>APPLIED CATEGORY</TableHead>
                   <TableHead>VALUE</TableHead>
-                  <TableHead>END DATE</TableHead>
+                  <TableHead>VALID UNTIL</TableHead>
                   <TableHead>ACTION</TableHead>
                 </TableRow>
               </TableHeader>
@@ -198,7 +199,7 @@ export default function Component() {
                     <TableCell>{category.target_name}</TableCell>
                     <TableCell>{category.offer_value}</TableCell>
                     <TableCell>
-                      {new Date(category.end_date).toLocaleDateString("en-GB")}
+                      {formatStoreDate(category.end_date)}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">

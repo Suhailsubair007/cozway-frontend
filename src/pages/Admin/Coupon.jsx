@@ -30,6 +30,8 @@ import {
 import AdminCouponModal from "@/ReuseComponets/Admin/AdminCouponModal";
 import AdminEditCouponModal from "@/ReuseComponets/Admin/AdminEditCoupenModal";
 import axiosInstance from "@/config/axiosConfig";
+import { toast } from "sonner";
+import { formatStoreDate, storeToday, toStoreDateInput } from "@/utils/storeDate";
 
 export default function Coupon() {
   const [isOpen, setIsOpen] = useState(false);
@@ -49,6 +51,7 @@ export default function Coupon() {
       setCoupons(response.data.coupons);
     } catch (error) {
       console.error(error);
+      toast.error(error.response?.data?.message || "Failed to load coupons");
     }
   };
 
@@ -65,10 +68,12 @@ export default function Coupon() {
   const confirmDelete = async () => {
     try {
       await axiosInstance.delete(`/admin/deleteCoupon/${couponToDelete}`);
+      toast.success("Coupon deleted");
       fetchCoupons();
       setIsDeleteDialogOpen(false);
     } catch (error) {
       console.error(error);
+      toast.error(error.response?.data?.message || "Failed to delete the coupon");
     }
   };
 
@@ -107,7 +112,7 @@ export default function Coupon() {
             <TableRow>
               <TableHead>CODE</TableHead>
               <TableHead>DISCOUNT</TableHead>
-              <TableHead>VALID PERIOD</TableHead>
+              <TableHead>VALID UNTIL</TableHead>
               <TableHead>USAGE LIMIT</TableHead>
               <TableHead>MIN PURCHASE AMOUNT</TableHead>
               <TableHead>ACTIONS</TableHead>
@@ -122,9 +127,13 @@ export default function Coupon() {
                   {coupon.discount_type === "percentage" ? "%" : "₹"}
                 </TableCell>
                 <TableCell>
-                  {new Date(coupon.expiration_date).toLocaleDateString()}{" "}
+                  {/* Shown as the India day it ends on; it works all that day. */}
+                  {formatStoreDate(coupon.expiration_date)}
+                  {toStoreDateInput(coupon.expiration_date) < storeToday() && (
+                    <span className="ml-2 text-xs text-red-500">Expired</span>
+                  )}
                 </TableCell>
-                <TableCell>{coupon.usage_limit}</TableCell>
+                <TableCell>{coupon.usage_limit ?? "Unlimited"}</TableCell>
                 <TableCell>{coupon.min_purchase_amount} ₹</TableCell>{" "}
                 <TableCell>
                   <Button

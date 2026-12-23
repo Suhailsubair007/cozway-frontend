@@ -1,17 +1,11 @@
-import { useState, useEffect } from "react";
-import axiosInstance from "@/config/axiosConfig";
-import { useNavigate } from "react-router-dom";
-import { Home, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Pencil, Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
-import { LoadingSpinner } from "@/ReuseComponets/User/LoadingSpinner";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import axiosInstance from "@/config/axiosConfig";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -20,251 +14,299 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
 import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Edit } from "lucide-react";
+  EmptyState,
+  ErrorState,
+  TableSkeletonRows,
+} from "@/ReuseComponets/Admin/common/States";
+import AdminPagination from "@/ReuseComponets/Admin/common/AdminPagination";
+import { usePageParam } from "@/ReuseComponets/Admin/common/pagination";
+import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
+import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
+import IconButton from "@/ReuseComponets/Admin/common/IconButton";
+import ImageWithFallback from "@/ReuseComponets/Admin/common/ImageWithFallback";
+import { formatCurrency, formatNumber } from "@/utils/format";
 
-export default function Component() {
-  const [products, setProducts] = useState([]);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
+const PAGE_SIZE = 10;
+const COLUMNS = 5;
+const LOW_STOCK = 5;
+
+const errorMessage = (error, fallback) =>
+  error?.response?.data?.message || error?.response?.data?.error || fallback;
+
+const toRow = (product) => ({
+  id: product._id,
+  name: product.name,
+  category: product.category,
+  price: Number(product.price) || 0,
+  offerPrice: Number(product.offerPrice) || 0,
+  totalStock: Number(product.totalStock) || 0,
+  image: product.images?.[0] ?? null,
+  isListed: Boolean(product.is_active),
+});
+
+// Products list (/admin/product). The API pages the list, so the page number
+// lives in the URL (?page=2) and is sent to the server.
+export default function Products() {
   const navigate = useNavigate();
+  const [page, setPage] = usePageParam();
+  const [products, setProducts] = useState([]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [status, setStatus] = useState("loading"); // loading | error | ready
+  const [reloadKey, setReloadKey] = useState(0);
+  const [pendingIds, setPendingIds] = useState(() => new Set());
+  const [unlistTarget, setUnlistTarget] = useState(null);
 
   useEffect(() => {
-    fetchProducts(currentPage);
-  }, [currentPage]);
+    let ignore = false;
+    const fetchProducts = async () => {
+      setStatus("loading");
+      try {
+        const response = await axiosInstance.get(
+          `/admin/get_product/?page=${page}&limit=${PAGE_SIZE}`
+        );
+        if (ignore) return;
+        const data = response.data ?? {};
+        setProducts((data.products ?? []).map(toRow));
+        setTotalPages(Math.max(Number(data.totalPages) || 1, 1));
+        setTotalProducts(Number(data.totalProducts) || 0);
+        setStatus("ready");
+      } catch (error) {
+        if (ignore) return;
+        console.error("Error fetching products:", error);
+        setStatus("error");
+      }
+    };
+    fetchProducts();
+    return () => {
+      ignore = true;
+    };
+  }, [page, reloadKey]);
 
-  const fetchProducts = async (page) => {
-    setIsLoading(true);
+  const retry = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  const setPending = (id, isPending) =>
+    setPendingIds((prev) => {
+      const next = new Set(prev);
+      if (isPending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const updateListing = async (product, isListed) => {
+    setPending(product.id, true);
     try {
-      const response = await axiosInstance.get(
-        `/admin/get_product/?page=${page}&limit=10`
-      );
-      const { products, totalPages } = response.data;
-
-      const formattedProducts = products.map((product) => ({
-        id: product._id,
-        name: product.name,
-        description: product.description,
-        category: product.category,
-        fit: product.fit,
-        sleeve: product.sleeve,
-        price: product.price,
-        totalStock: product.totalStock,
-        image: product.images[0],
-        isListed: product.is_active,
-      }));
-
-      setProducts(formattedProducts);
-      setTotalPages(totalPages);
-    } catch (error) {
-      console.error("Error fetching products:", error);
-      toast.error("Failed to fetch products");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handlePageChange = (newPage) => {
-    if (newPage >= 1 && newPage <= totalPages) {
-      setCurrentPage(newPage);
-    }
-  };
-
-  const truncateDescription = (description, maxLength = 100) => {
-    return description.length > maxLength
-      ? description.slice(0, maxLength) + "..."
-      : description;
-  };
-
-  const handleEditProduct = (productId) => {
-    navigate(`/admin/product/edit/${productId}`);
-  };
-
-  const handleToggleProductListing = async (productId, currentStatus) => {
-    try {
-      const updatedStatus = !currentStatus;
-      await axiosInstance.patch(`/admin/get_product/${productId}`, {
-        is_active: updatedStatus,
+      await axiosInstance.patch(`/admin/get_product/${product.id}`, {
+        is_active: isListed,
       });
-      setProducts((prevProducts) =>
-        prevProducts.map((product) =>
-          product.id === productId
-            ? { ...product, isListed: updatedStatus }
-            : product
-        )
+      setProducts((prev) =>
+        prev.map((item) => (item.id === product.id ? { ...item, isListed } : item))
       );
-      toast.success(
-        `Product ${updatedStatus ? "listed" : "unlisted"} successfully!`
-      );
+      toast.success(`"${product.name}" ${isListed ? "listed" : "unlisted"}`);
     } catch (error) {
       console.error("Error updating product listing:", error);
-      toast.error("Failed to update product listing");
+      toast.error(
+        errorMessage(error, `Couldn't ${isListed ? "list" : "unlist"} "${product.name}".`)
+      );
+    } finally {
+      setPending(product.id, false);
     }
   };
 
-  const handleAddNewProduct = () => {
-    navigate("/admin/product/add");
+  // Listing is instant; unlisting hides the product from the store, so it asks first.
+  const handleSwitch = (product, nextListed) => {
+    if (nextListed) updateListing(product, true);
+    else setUnlistTarget(product);
   };
 
-  if (isLoading) {
-    return <div><LoadingSpinner/></div>;
-  }
+  const confirmUnlist = async () => {
+    if (!unlistTarget) return;
+    await updateListing(unlistTarget, false);
+    setUnlistTarget(null);
+  };
 
-  return (
-    <div className="flex h-screen bg-gray-100">
-      <div className="flex-1 overflow-y-auto p-4">
-        <main className="flex-1 p-6">
-          <Breadcrumb className="mb-6">
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink
-                  href="/admin/dashboard"
-                  className="flex items-center"
-                >
-                  <Home className="h-4 w-4 mr-2" />
-                  Dashboard
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator>
-                <ChevronRight className="h-4 w-4" />
-              </BreadcrumbSeparator>
-              <BreadcrumbItem>
-                <BreadcrumbPage>Product Management</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <h2 className="text-xl font-semibold mb-6">Product Management</h2>
-          <div className="flex items-center justify-between mb-6">
-            <Button
-              className="ml-4 bg-black text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700"
-              onClick={handleAddNewProduct}
-            >
-              Add New Product
+  const addButton = (
+    <Button asChild>
+      <Link to="/admin/product/add">
+        <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+        Add product
+      </Link>
+    </Button>
+  );
+
+  const renderContent = () => {
+    if (status === "error") {
+      return (
+        <ErrorState
+          className="m-4 border-0"
+          title="Couldn't load products"
+          onRetry={retry}
+        />
+      );
+    }
+
+    if (status === "ready" && products.length === 0) {
+      return totalProducts > 0 ? (
+        <EmptyState
+          className="m-4 border-0"
+          icon={ShoppingBag}
+          title="This page is empty"
+          description="There are no products on this page."
+          action={
+            <Button variant="outline" onClick={() => setPage(1)}>
+              Go to the first page
             </Button>
-          </div>
+          }
+        />
+      ) : (
+        <EmptyState
+          className="m-4 border-0"
+          icon={ShoppingBag}
+          title="No products yet"
+          description="Add your first product to start selling."
+          action={addButton}
+        />
+      );
+    }
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[300px]">Product</TableHead>
-                <TableHead>Details</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.map((product) => (
-                <TableRow key={product.id} className="h-32">
-                  <TableCell className="font-medium">
-                    <div className="flex items-center space-x-4">
-                      <img
+    return (
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="min-w-[16rem]">Product</TableHead>
+            <TableHead className="text-right">Price</TableHead>
+            <TableHead className="text-right">Stock</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="w-16 text-right">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody
+          className={
+            status === "ready"
+              ? "animate-in fade-in-0 duration-300 motion-reduce:animate-none"
+              : undefined
+          }
+        >
+          {status === "loading" ? (
+            <TableSkeletonRows rows={PAGE_SIZE} columns={COLUMNS} />
+          ) : (
+            products.map((product) => {
+              const hasDiscount =
+                product.offerPrice > 0 && product.offerPrice < product.price;
+              return (
+                <TableRow key={product.id}>
+                  <TableCell className="py-3">
+                    <div className="flex items-center gap-3">
+                      <ImageWithFallback
                         src={product.image}
                         alt={product.name}
-                        className="w-[100px] aspect-[2/3] object-cover rounded"
+                        width={40}
+                        className="h-14 w-10 shrink-0 rounded-md border"
                       />
-                      <div>
-                        <h3 className="font-bold">{product.name}</h3>
-                        <p className="text-sm text-gray-500">
-                          {truncateDescription(product.description)}
+                      <div className="min-w-0">
+                        <p className="line-clamp-1 font-medium" title={product.name}>
+                          {product.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {product.category || "Uncategorized"}
                         </p>
                       </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    <p className="font-medium">
+                      {formatCurrency(hasDiscount ? product.offerPrice : product.price)}
+                    </p>
+                    {hasDiscount && (
+                      <p className="text-xs text-muted-foreground line-through">
+                        <span className="sr-only">Regular price </span>
+                        {formatCurrency(product.price)}
+                      </p>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <div className="flex flex-col items-end gap-1">
+                      <span>{formatNumber(product.totalStock)}</span>
+                      {product.totalStock === 0 ? (
+                        <StatusBadge label="Out of stock" tone="danger" />
+                      ) : product.totalStock <= LOW_STOCK ? (
+                        <StatusBadge label="Low stock" tone="warning" />
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div>
-                        <p>
-                          <span className="font-semibold">Category:</span>{" "}
-                          {product.category}
-                        </p>
-                        <p>
-                          <span className="font-semibold">Fit:</span>{" "}
-                          {product.fit}
-                        </p>
-                        <p>
-                          <span className="font-semibold">Sleeve:</span>{" "}
-                          {product.sleeve}
-                        </p>
-                      </div>
-                      <div>
-                        <p>
-                          <span className="font-semibold">Price:</span> ₹
-                          {product.price.toFixed(2)}
-                        </p>
-                        <p>
-                          <span className="font-semibold">Total Stock:</span>{" "}
-                          {product.totalStock}
-                        </p>
-                      </div>
+                    <div className="flex items-center gap-3">
+                      <Switch
+                        checked={product.isListed}
+                        onCheckedChange={(next) => handleSwitch(product, next)}
+                        disabled={pendingIds.has(product.id)}
+                        aria-label={
+                          product.isListed
+                            ? `Unlist ${product.name}`
+                            : `List ${product.name}`
+                        }
+                      />
+                      <StatusBadge status={product.isListed ? "listed" : "unlisted"} />
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex flex-col items-end space-y-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEditProduct(product.id)}
-                      >
-                        <Edit className="mr-2 h-4 w-4" /> Edit Product
-                      </Button>
-                      <div className="flex items-center space-x-2">
-                        <span className="text-sm">
-                          {product.isListed ? "Listed" : "Unlisted"}
-                        </span>
-                        <Switch
-                          checked={product.isListed}
-                          onCheckedChange={() =>
-                            handleToggleProductListing(
-                              product.id,
-                              product.isListed
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
+                    <IconButton
+                      label="Edit product"
+                      onClick={() => navigate(`/admin/product/edit/${product.id}`)}
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
                   </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+    );
+  };
 
-          <Pagination className="mt-8">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                />
-              </PaginationItem>
-              {[...Array(totalPages)].map((_, index) => (
-                <PaginationItem key={index}>
-                  <PaginationLink
-                    onClick={() => handlePageChange(index + 1)}
-                    isActive={currentPage === index + 1}
-                  >
-                    {index + 1}
-                  </PaginationLink>
-                </PaginationItem>
-              ))}
-              <PaginationItem>
-                <PaginationNext
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </main>
-      </div>
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Products"
+        description="Manage what's for sale, prices, stock and visibility."
+        breadcrumbs={[{ label: "Products" }]}
+        actions={addButton}
+      />
+
+      <Card>
+        <CardContent className="p-0">{renderContent()}</CardContent>
+        {status !== "error" &&
+          totalProducts > 0 &&
+          !(status === "ready" && products.length === 0) && (
+          <CardFooter className="border-t p-4">
+            <AdminPagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              totalItems={totalProducts}
+              pageSize={PAGE_SIZE}
+              itemLabel="products"
+              className="w-full"
+            />
+          </CardFooter>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(unlistTarget)}
+        onOpenChange={(open) => !open && setUnlistTarget(null)}
+        title={unlistTarget ? `Unlist "${unlistTarget.name}"?` : "Unlist product?"}
+        description="It will be hidden from the store until you list it again."
+        confirmLabel="Unlist"
+        loading={Boolean(unlistTarget && pendingIds.has(unlistTarget.id))}
+        onConfirm={confirmUnlist}
+      />
     </div>
   );
 }

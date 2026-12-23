@@ -72,7 +72,7 @@ export const addOfferValidationSchema = Yup.object({
   name: Yup.string()
     .trim()
     .required("Offer name is required")
-    .trim("Name cannot include spaces")
+    .trim("Remove the spaces at the start or end of the name")
     .strict(true),
   value: Yup.number()
     .required("Offer value is required")
@@ -83,11 +83,11 @@ export const addOfferValidationSchema = Yup.object({
     .min(new Date(), "End date must be in the future"),
   targetId: Yup.string()
     .trim()
-    .required("You must select a product or category"),
+    .required("Choose a product or category"),
   targetName: Yup.string()
     .trim()
-    .required("Target name is required")
-    .trim("target name cannot include spaces")
+    .required("Choose a product or category")
+    .trim("Remove the spaces at the start or end")
     .strict(true),
 });
 

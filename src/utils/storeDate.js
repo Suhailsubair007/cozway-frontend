@@ -25,8 +25,17 @@ export const toStoreDateInput = (value) => {
 // Today in India as "YYYY-MM-DD". Date input values compare as strings.
 export const storeToday = () => toStoreDateInput(new Date());
 
-// "31/12/2026": the last day an offer or coupon can be used.
-export const formatStoreDate = (value) =>
-  value
-    ? new Date(value).toLocaleDateString("en-GB", { timeZone: STORE_TIME_ZONE })
-    : "";
+const displayFormat = new Intl.DateTimeFormat("en-IN", {
+  timeZone: STORE_TIME_ZONE,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+// "31 Dec 2026": the last day an offer or coupon can be used. Same format as
+// formatDate in utils/format.js, so every admin page shows dates one way.
+export const formatStoreDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : displayFormat.format(date);
+};

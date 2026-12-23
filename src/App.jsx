@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BrowserRouter as Router,
   Route,
@@ -14,10 +15,19 @@ import AdminLoginProtect from "./Routeing/Protected_Routing/admin/adminLoginProt
 // One toaster for the whole admin area, kept outside the route guards so a
 // toast survives the switch between the login page and the admin pages (e.g.
 // "session expired" just before the redirect, or "logged out" just after).
-const AdminToaster = () => {
+// Also marks <html> with "admin" on admin pages, which switches on the admin
+// typeface (index.css) for the page and for dialogs/menus rendered in portals.
+const AdminChrome = () => {
   const pathname = useLocation().pathname.toLowerCase();
   const isAdminPath = pathname === "/admin" || pathname.startsWith("/admin/");
-  return isAdminPath ? <Toaster richColors position="bottom-center" /> : null;
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("admin", isAdminPath);
+  }, [isAdminPath]);
+
+  return isAdminPath ? (
+    <Toaster richColors closeButton position="bottom-right" />
+  ) : null;
 };
 
 const App = () => {
@@ -42,7 +52,7 @@ const App = () => {
         />
         <Route path="/*" element={<UserRoute />} />
       </Routes>
-      <AdminToaster />
+      <AdminChrome />
     </Router>
   );
 };

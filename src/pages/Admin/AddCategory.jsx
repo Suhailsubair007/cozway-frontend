@@ -1,202 +1,328 @@
-import { Switch } from "@/components/ui/switch";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Home, ChevronRight } from "lucide-react";
+import { Layers, Pencil, Plus, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
-import axiosInstance from "../../config/axiosConfig";
-import { Formik, Form, Field, ErrorMessage } from "formik";
-import * as Yup from "yup";
+import axiosInstance from "@/config/axiosConfig";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
+import {
+  EmptyState,
+  ErrorState,
+  TableSkeletonRows,
+} from "@/ReuseComponets/Admin/common/States";
+import AdminPagination from "@/ReuseComponets/Admin/common/AdminPagination";
+import { paginate, usePageParam } from "@/ReuseComponets/Admin/common/pagination";
+import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
+import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
+import IconButton from "@/ReuseComponets/Admin/common/IconButton";
+import AddCategoryDialog from "@/ReuseComponets/Admin/category/AddCategoryDialog";
+import { errorMessage } from "@/ReuseComponets/Admin/category/categorySchema";
+import { formatNumber } from "@/utils/format";
 
-const CategoryComponent = () => {
-  const [list, SetList] = useState([]);
+const PAGE_SIZE = 10;
+const COLUMNS = 4;
+
+// Categories list (/admin/categories): search, list/unlist, edit, and an
+// "Add category" dialog. The API returns every category, so search and
+// paging happen here.
+export default function Categories() {
   const navigate = useNavigate();
+  const [categories, setCategories] = useState([]);
+  const [status, setStatus] = useState("loading"); // loading | error | ready
+  const [search, setSearch] = useState("");
+  const [page, setPage] = usePageParam();
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [pendingIds, setPendingIds] = useState(() => new Set());
+  const [unlistTarget, setUnlistTarget] = useState(null);
 
-  useEffect(() => {
-    const fetchCategory = async () => {
-      try {
-        const categories = await axiosInstance.get("/admin/categories");
-        SetList(categories.data);
-      } catch (error) {
-        console.error("Error fetching categories:", error);
-      }
-    };
-
-    fetchCategory();
+  const fetchCategories = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const response = await axiosInstance.get("/admin/categories");
+      setCategories(Array.isArray(response.data) ? response.data : []);
+      setStatus("ready");
+    } catch (error) {
+      console.error("Error fetching categories:", error);
+      setStatus("error");
+    }
   }, []);
 
-  const handleAddCategory = async (values, { resetForm }) => {
-    try {
-      const response = await axiosInstance.post("/admin/add_category", {
-        name: values.name,
-        description: values.description,
-      });
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
-      if (response.status === 201) {
-        // Show the new category in the table right away.
-        SetList((prev) => [...prev, response.data.category]);
-        toast.success("Category added successfully!");
-        resetForm();
-      }
-    } catch (error) {
-      if (error.response && error.response.status === 400) {
-        toast.error(
-          error.response.data?.message ||
-            "Category with this name already exists."
-        );
-      } else {
-        toast.error("An error occurred. Please try again.");
-      }
-    }
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return categories;
+    return categories.filter(
+      (category) =>
+        category.name?.toLowerCase().includes(term) ||
+        category.description?.toLowerCase().includes(term)
+    );
+  }, [categories, search]);
+
+  const { pageItems, totalPages, page: currentPage } = paginate(
+    filtered,
+    page,
+    PAGE_SIZE
+  );
+
+  const handleSearchChange = (event) => {
+    setSearch(event.target.value);
+    if (page !== 1) setPage(1);
   };
 
-  const toggleCategoryStatus = async (category) => {
+  // New categories go to the top of the list so the admin sees them at once.
+  const handleAdded = (category) => {
+    if (!category?._id) {
+      fetchCategories();
+      return;
+    }
+    setCategories((prev) => [category, ...prev]);
+    setSearch("");
+    if (page !== 1) setPage(1);
+  };
+
+  const setPending = (id, isPending) =>
+    setPendingIds((prev) => {
+      const next = new Set(prev);
+      if (isPending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const updateStatus = async (category, isActive) => {
+    setPending(category._id, true);
     try {
-      const updatedStatus = !category.is_active;
       await axiosInstance.patch(`/admin/categories/${category._id}`, {
-        is_active: updatedStatus,
+        is_active: isActive,
       });
-      SetList((prev) =>
-        prev.map((cat) =>
-          cat._id === category._id ? { ...cat, is_active: updatedStatus } : cat
+      setCategories((prev) =>
+        prev.map((item) =>
+          item._id === category._id ? { ...item, is_active: isActive } : item
         )
       );
       toast.success(
-        `Category ${updatedStatus ? "listed" : "unlisted"} successfully!`
+        `"${category.name}" ${isActive ? "listed" : "unlisted"}`
       );
+      return true;
     } catch (error) {
       console.error("Error updating category status:", error);
-      toast.error("Failed to update category status.");
+      toast.error(
+        errorMessage(error, `Couldn't ${isActive ? "list" : "unlist"} "${category.name}".`)
+      );
+      return false;
+    } finally {
+      setPending(category._id, false);
     }
   };
 
-  // Validation schema
-  const validationSchema = Yup.object().shape({
-    name: Yup.string()
-      .trim()
-      .matches(/^[a-zA-Z\s]*$/, "Only letters are allowed")
-      .required("Category Name is required"),
-    description: Yup.string()
-      .trim()
-      .matches(/^[a-zA-Z\s]*$/, "Only letters are allowed")
-      .required("Category Description is required"),
-  });
+  // Listing is instant; unlisting hides products from the store, so it asks first.
+  const handleSwitch = (category, nextActive) => {
+    if (nextActive) updateStatus(category, true);
+    else setUnlistTarget(category);
+  };
+
+  const confirmUnlist = async () => {
+    if (!unlistTarget) return;
+    await updateStatus(unlistTarget, false);
+    setUnlistTarget(null);
+  };
+
+  const addButton = (
+    <Button onClick={() => setIsAddOpen(true)}>
+      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+      Add category
+    </Button>
+  );
+
+  const renderBody = () => {
+    if (status === "error") {
+      return (
+        <ErrorState
+          className="m-4 border-0"
+          title="Couldn't load categories"
+          onRetry={fetchCategories}
+        />
+      );
+    }
+
+    if (status === "ready" && categories.length === 0) {
+      return (
+        <EmptyState
+          className="m-4 border-0"
+          icon={Layers}
+          title="No categories yet"
+          description="Create a category to start organizing your products."
+          action={addButton}
+        />
+      );
+    }
+
+    if (status === "ready" && filtered.length === 0) {
+      return (
+        <EmptyState
+          className="m-4 border-0"
+          icon={SearchX}
+          title="No matching categories"
+          description={`No categories match "${search.trim()}".`}
+          action={
+            <Button variant="outline" onClick={() => setSearch("")}>
+              Clear search
+            </Button>
+          }
+        />
+      );
+    }
+
+    return (
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Name</TableHead>
+            <TableHead className="hidden md:table-cell">Description</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="w-16 text-right">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody
+          className={
+            status === "ready"
+              ? "animate-in fade-in-0 duration-300 motion-reduce:animate-none"
+              : undefined
+          }
+        >
+          {status === "loading" ? (
+            <TableSkeletonRows rows={5} columns={COLUMNS} />
+          ) : (
+            pageItems.map((category) => (
+              <TableRow key={category._id}>
+                <TableCell className="font-medium">{category.name}</TableCell>
+                <TableCell className="hidden max-w-md md:table-cell">
+                  <p
+                    className="truncate text-muted-foreground"
+                    title={category.description}
+                  >
+                    {category.description || "—"}
+                  </p>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      checked={Boolean(category.is_active)}
+                      onCheckedChange={(next) => handleSwitch(category, next)}
+                      disabled={pendingIds.has(category._id)}
+                      aria-label={
+                        category.is_active
+                          ? `Unlist ${category.name}`
+                          : `List ${category.name}`
+                      }
+                    />
+                    <StatusBadge status={category.is_active ? "listed" : "unlisted"} />
+                  </div>
+                </TableCell>
+                <TableCell className="text-right">
+                  <IconButton
+                    label="Edit category"
+                    onClick={() =>
+                      navigate(`/admin/categories/edit/${category._id}`)
+                    }
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </IconButton>
+                </TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+    );
+  };
 
   return (
-    <div className="mt-4 ">
-      <nav className="pl-5 flex items-center gap-2 text-sm text-black mb-4">
-        <a
-          href="/admin/dashboard"
-          className="flex items-center hover:text-gray-900"
-        >
-          <Home className="h-4 w-4" />
-          <span className="ml-1">Dashboard</span>
-        </a>
-        <ChevronRight className="h-4 w-4" />
-        <a href="/admin/categories" className="hover:text-gray-900">
-          Category Management
-        </a>
-      </nav>
-      <div className="flex h-screen bg-gray-100">
-        <main className="flex-1 overflow-y-auto p-4">
-          <h2 className="text-xl font-semibold mb-6">Add Category</h2>
+    <div className="space-y-6">
+      <PageHeader
+        title="Categories"
+        description="Group products so customers can browse and filter the store."
+        breadcrumbs={[{ label: "Categories" }]}
+        actions={addButton}
+      />
 
-          {/* Form */}
-          <div className="mb-10">
-            <Formik
-              initialValues={{ name: "", description: "" }}
-              validationSchema={validationSchema}
-              onSubmit={handleAddCategory}
-            >
-              {({ isSubmitting }) => (
-                <Form className="bg-white p-6 rounded-lg shadow-lg flex flex-col gap-4">
-                  <div className="w-full">
-                    <label className="block mb-2 text-sm font-semibold">
-                      Category Name:
-                    </label>
-                    <Field
-                      type="text"
-                      name="name"
-                      placeholder="Enter Category Name"
-                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                    <ErrorMessage
-                      name="name"
-                      component="div"
-                      className="text-red-600 text-sm"
-                    />
-                  </div>
-                  <div className="w-full">
-                    <label className="block mb-2 text-sm font-semibold">
-                      Category Description:
-                    </label>
-                    <Field
-                      as="textarea"
-                      name="description"
-                      placeholder="Enter Category Description"
-                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      rows={6}
-                    />
-                    <ErrorMessage
-                      name="description"
-                      component="div"
-                      className="text-red-600 text-sm"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full lg:w-32 bg-black hover:bg-gray-600 text-white py-2 px-4 rounded-lg mt-4 text-sm self-end"
-                  >
-                    Add Category
-                  </button>
-                </Form>
-              )}
-            </Formik>
+      <Card>
+        <CardHeader className="flex flex-col gap-3 space-y-0 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={search}
+              onChange={handleSearchChange}
+              placeholder="Search categories"
+              aria-label="Search categories"
+              className="pl-9"
+              disabled={status !== "ready" || categories.length === 0}
+            />
           </div>
+          {status === "ready" && categories.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {formatNumber(categories.length)}{" "}
+              {categories.length === 1 ? "category" : "categories"}
+            </p>
+          )}
+        </CardHeader>
 
-          {/* Category Table */}
-          <div className="bg-white p-6 rounded-lg shadow-lg">
-            <table className="min-w-full bg-white">
-              <thead>
-                <tr>
-                  <th className="py-2 px-4 text-left">Category Name</th>
-                  <th className="py-2 px-4 text-left">Category Description</th>
-                  <th className="py-2 px-4 text-left">List/Unlist</th>
-                  <th className="py-2 px-4 text-left">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((category) => (
-                  <tr key={category._id}>
-                    <td className="border-t py-2 px-4">{category.name}</td>
-                    <td className="border-t py-2 px-4">
-                      {category.description}
-                    </td>
-                    <td className="border-t py-2 px-4">
-                      <Switch
-                        checked={category.is_active}
-                        onCheckedChange={() => toggleCategoryStatus(category)}
-                      />
-                    </td>
-                    <td className="border-t py-2 px-4">
-                      <button
-                        onClick={() =>
-                          navigate(`/admin/categories/edit/${category._id}`)
-                        }
-                        className="bg-gray-300 hover:bg-gray-400 text-black py-1 px-3 rounded-lg text-sm"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </main>
-      </div>
+        <CardContent className="p-0">{renderBody()}</CardContent>
+
+        {status === "ready" && filtered.length > 0 && (
+          <CardFooter className="border-t p-4">
+            <AdminPagination
+              page={currentPage}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              totalItems={filtered.length}
+              pageSize={PAGE_SIZE}
+              itemLabel="categories"
+              className="w-full"
+            />
+          </CardFooter>
+        )}
+      </Card>
+
+      <AddCategoryDialog
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        onAdded={handleAdded}
+      />
+
+      <ConfirmDialog
+        open={Boolean(unlistTarget)}
+        onOpenChange={(open) => !open && setUnlistTarget(null)}
+        title={unlistTarget ? `Unlist "${unlistTarget.name}"?` : "Unlist category?"}
+        description="Its products will be hidden from the store until you list it again."
+        confirmLabel="Unlist"
+        loading={Boolean(unlistTarget && pendingIds.has(unlistTarget._id))}
+        onConfirm={confirmUnlist}
+      />
     </div>
   );
-};
-
-export default CategoryComponent;
+}

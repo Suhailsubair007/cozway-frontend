@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+/* eslint-disable react/prop-types */
+import { useCallback, useEffect, useState } from "react";
+import { CirclePercent, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import axiosInstance from "@/config/axiosConfig";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -11,241 +12,279 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Home, ChevronRight } from "lucide-react";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AddOfferDialog from "@/ReuseComponets/Admin/AddOfferDialog";
-import { formatStoreDate } from "@/utils/storeDate";
+import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
+import AdminPagination from "@/ReuseComponets/Admin/common/AdminPagination";
+import { paginate, usePageParam } from "@/ReuseComponets/Admin/common/pagination";
+import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
+import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
+import IconButton from "@/ReuseComponets/Admin/common/IconButton";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  EmptyState,
+  ErrorState,
+  TableSkeletonRows,
+} from "@/ReuseComponets/Admin/common/States";
+import axiosInstance from "@/config/axiosConfig";
+import { formatNumber } from "@/utils/format";
+import { formatStoreDate, storeToday, toStoreDateInput } from "@/utils/storeDate";
 
-export default function Component() {
-  const [isOpen, setIsOpen] = useState(false);
+const PAGE_SIZE = 10;
+const COLUMN_COUNT = 6;
+
+const TABS = {
+  product: {
+    label: "Product offers",
+    target: "Product",
+    empty: "No product offers yet",
+    emptyDescription: "Give a single product a limited-time discount.",
+  },
+  category: {
+    label: "Category offers",
+    target: "Category",
+    empty: "No category offers yet",
+    emptyDescription: "Discount a whole category, such as for a seasonal sale.",
+  },
+};
+
+// An offer runs until the end of its last day in India.
+const isExpired = (offer) => toStoreDateInput(offer.end_date) < storeToday();
+
+function OfferTableHead({ targetLabel }) {
+  return (
+    <TableHeader>
+      <TableRow>
+        <TableHead className="pl-4">Name</TableHead>
+        <TableHead>{targetLabel}</TableHead>
+        <TableHead className="text-right">Discount</TableHead>
+        <TableHead>Ends</TableHead>
+        <TableHead>Status</TableHead>
+        <TableHead className="pr-4 text-right">
+          <span className="sr-only">Actions</span>
+        </TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+export default function Offer() {
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("product");
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [offers, setOffers] = useState({ product: [], category: [] });
+  const [status, setStatus] = useState("loading"); // loading | error | ready
+  const [page, setPage] = usePageParam();
+  // The offer stays set while the dialog closes, so its name doesn't blank out.
   const [offerToDelete, setOfferToDelete] = useState(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // `silent` refreshes after a change without swapping the table for skeletons.
+  const fetchOffers = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setStatus("loading");
+    try {
+      const response = await axiosInstance.get("/admin/offers");
+      setOffers({
+        product: response.data.productOffers ?? [],
+        category: response.data.categoryOffers ?? [],
+      });
+      setStatus("ready");
+    } catch (error) {
+      console.error("Error fetching offers:", error);
+      if (silent) {
+        toast.error(error.response?.data?.message || "Couldn't refresh the offers.");
+      } else {
+        setStatus("error");
+      }
+    }
+  }, []);
 
   useEffect(() => {
     fetchOffers();
-  }, []);
+  }, [fetchOffers]);
 
-  const fetchOffers = async () => {
-    try {
-      const response = await axiosInstance.get("/admin/offers");
-      setProducts(response.data.productOffers);
-      setCategories(response.data.categoryOffers);
-    } catch (error) {
-      console.error("Error fetching offers:", error);
-      toast.error("Failed to load offers");
-    }
+  const handleTabChange = (value) => {
+    setActiveTab(value);
+    if (page !== 1) setPage(1);
   };
 
-  const handleOfferAdded = () => {
-    fetchOffers();
-  };
-
-  const handleDeleteClick = (offer) => {
+  const openDelete = (offer) => {
     setOfferToDelete(offer);
-    setDeleteConfirmOpen(true);
+    setIsDeleteOpen(true);
   };
 
   const handleDeleteConfirm = async () => {
-    if (!offerToDelete) return;
-
+    if (!offerToDelete || isDeleting) return;
+    setIsDeleting(true);
     try {
       await axiosInstance.delete("/admin/offer", {
         data: { offerId: offerToDelete._id },
       });
-      toast.success("Offer deleted successfully");
-      fetchOffers();
+      toast.success(`Offer ${offerToDelete.name} deleted`);
+      setIsDeleteOpen(false);
+      fetchOffers({ silent: true });
     } catch (error) {
       console.error("Error deleting offer:", error);
-      toast.error(error.response?.data?.message || "Failed to delete offer");
+      toast.error(error.response?.data?.message || "Couldn't delete the offer. Try again.");
     } finally {
-      setDeleteConfirmOpen(false);
-      setOfferToDelete(null);
+      setIsDeleting(false);
     }
   };
 
-  return (
-    <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8 h-screen">
-      <Breadcrumb className="mb-6">
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink
-              href="/admin/dashboard"
-              className="flex items-center"
-            >
-              <Home className="h-4 w-4 mr-2" />
-              Dashboard
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator>
-            <ChevronRight className="h-4 w-4" />
-          </BreadcrumbSeparator>
-          <BreadcrumbItem>
-            <BreadcrumbPage>Offer Management</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Offer Management</h1>
-        <Button onClick={() => setIsOpen(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          Add New Offer
-        </Button>
-      </div>
+  const addButton = (
+    <Button onClick={() => setIsAddOpen(true)}>
+      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+      Add offer
+    </Button>
+  );
 
-      <Tabs
-        defaultValue="product"
-        className="w-full"
-        onValueChange={setActiveTab}
-      >
-        <TabsList className="mb-4">
-          <TabsTrigger value="product">Product Offers</TabsTrigger>
-          <TabsTrigger value="category">Category Offers</TabsTrigger>
+  const renderTabContent = (key) => {
+    const tab = TABS[key];
+    const list = offers[key];
+
+    if (status === "loading") {
+      return (
+        <Table>
+          <OfferTableHead targetLabel={tab.target} />
+          <TableBody>
+            <TableSkeletonRows rows={4} columns={COLUMN_COUNT} />
+          </TableBody>
+        </Table>
+      );
+    }
+
+    if (status === "error") {
+      return (
+        <ErrorState
+          className="rounded-none border-0"
+          title="Couldn't load offers"
+          onRetry={() => fetchOffers()}
+        />
+      );
+    }
+
+    if (list.length === 0) {
+      return (
+        <EmptyState
+          className="rounded-none border-0"
+          icon={CirclePercent}
+          title={tab.empty}
+          description={tab.emptyDescription}
+          action={
+            <Button onClick={() => setIsAddOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Add {key} offer
+            </Button>
+          }
+        />
+      );
+    }
+
+    const { pageItems } = paginate(list, page, PAGE_SIZE);
+    return (
+      <div className="animate-in fade-in-0 duration-300 motion-reduce:animate-none">
+        <Table>
+          <OfferTableHead targetLabel={tab.target} />
+          <TableBody>
+            {pageItems.map((offer) => (
+              <TableRow key={offer._id}>
+                <TableCell className="pl-4 font-medium">{offer.name}</TableCell>
+                <TableCell className="max-w-[16rem] truncate" title={offer.target_name}>
+                  {offer.target_name}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{offer.offer_value}%</TableCell>
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {formatStoreDate(offer.end_date)}
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={isExpired(offer) ? "expired" : "active"} />
+                </TableCell>
+                <TableCell className="pr-4">
+                  <div className="flex justify-end">
+                    <IconButton
+                      label={`Delete offer ${offer.name}`}
+                      tone="danger"
+                      onClick={() => openDelete(offer)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  };
+
+  const countLabel = (key) =>
+    status === "ready" ? ` (${formatNumber(offers[key].length)})` : "";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Offers"
+        description="Limited-time percentage discounts on a single product or a whole category."
+        actions={addButton}
+      />
+
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
+        <TabsList>
+          {Object.keys(TABS).map((key) => (
+            <TabsTrigger key={key} value={key} className="tabular-nums">
+              {TABS[key].label}
+              {countLabel(key)}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        <TabsContent value="product">
-          <div className="rounded-lg border bg-card">
-            <div className="p-4 border-b">
-              <h2 className="text-lg font-semibold">Product Offers</h2>
-              <p className="text-sm text-muted-foreground">
-                Manage offers for specific products
-              </p>
-            </div>
-
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>NAME</TableHead>
-                  <TableHead>APPLIED PRODUCT</TableHead>
-                  <TableHead>VALUE</TableHead>
-                  <TableHead>VALID UNTIL</TableHead>
-                  <TableHead>ACTION</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {products.map((product) => (
-                  <TableRow key={product._id}>
-                    <TableCell className="font-medium">
-                      {product.name}
-                    </TableCell>
-                    <TableCell>{product.target_name}</TableCell>
-                    <TableCell>{product.offer_value}</TableCell>
-                    <TableCell>
-                      {formatStoreDate(product.end_date)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteClick(product)}
-                        >
-                          <Trash2 className="w-4 h-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="category">
-          <div className="rounded-lg border bg-card">
-            <div className="p-4 border-b">
-              <h2 className="text-lg font-semibold">Category Offers</h2>
-              <p className="text-sm text-muted-foreground">
-                Manage offers for product categories
-              </p>
-            </div>
-
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>NAME</TableHead>
-                  <TableHead>APPLIED CATEGORY</TableHead>
-                  <TableHead>VALUE</TableHead>
-                  <TableHead>VALID UNTIL</TableHead>
-                  <TableHead>ACTION</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {categories.map((category) => (
-                  <TableRow key={category._id}>
-                    <TableCell className="font-medium">
-                      {category.name}
-                    </TableCell>
-                    <TableCell>{category.target_name}</TableCell>
-                    <TableCell>{category.offer_value}</TableCell>
-                    <TableCell>
-                      {formatStoreDate(category.end_date)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteClick(category)}
-                        >
-                          <Trash2 className="w-4 h-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
+        {Object.keys(TABS).map((key) => {
+          const list = offers[key];
+          const { totalPages, page: currentPage } = paginate(list, page, PAGE_SIZE);
+          return (
+            <TabsContent key={key} value={key} className="mt-0">
+              <Card>
+                <CardContent className="p-0">{renderTabContent(key)}</CardContent>
+                {status === "ready" && list.length > 0 && (
+                  <CardFooter className="border-t p-4">
+                    <AdminPagination
+                      className="w-full"
+                      page={currentPage}
+                      totalPages={totalPages}
+                      onPageChange={setPage}
+                      totalItems={list.length}
+                      pageSize={PAGE_SIZE}
+                      itemLabel="offers"
+                    />
+                  </CardFooter>
+                )}
+              </Card>
+            </TabsContent>
+          );
+        })}
       </Tabs>
 
       <AddOfferDialog
-        isOpen={isOpen}
-        setIsOpen={setIsOpen}
+        isOpen={isAddOpen}
+        setIsOpen={setIsAddOpen}
         activeTab={activeTab}
-        onOfferAdded={handleOfferAdded}
+        onOfferAdded={() => fetchOffers({ silent: true })}
       />
 
-      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Are you sure you want to delete this offer?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This action cannot be undone. This will permanently delete the
-              offer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteConfirm}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        title={`Delete offer ${offerToDelete?.name ?? ""}?`}
+        description={
+          offerToDelete
+            ? `Customers will no longer get this discount on ${offerToDelete.target_name}. This can't be undone.`
+            : undefined
+        }
+        confirmLabel={isDeleting ? "Deleting…" : "Delete offer"}
+        destructive
+        loading={isDeleting}
+        onConfirm={handleDeleteConfirm}
+      />
     </div>
   );
 }

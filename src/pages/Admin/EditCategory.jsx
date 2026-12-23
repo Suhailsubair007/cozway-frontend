@@ -1,140 +1,175 @@
-import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useFormik } from "formik";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import axiosInstance from "../../config/axiosConfig";
-import { Formik, Form, Field, ErrorMessage } from "formik";
-import * as Yup from "yup";
+import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
+import {
+  ErrorState,
+  FormSkeleton,
+  NotFoundState,
+} from "@/ReuseComponets/Admin/common/States";
+import CategoryFields from "@/ReuseComponets/Admin/category/CategoryFields";
+import {
+  categorySchema,
+  errorMessage,
+} from "@/ReuseComponets/Admin/category/categorySchema";
 
+// Edit one category (/admin/categories/edit/:categoryId).
 export default function EditCategory() {
-  const [initialValues, setInitialValues] = useState({
-    name: "",
-    description: "",
-  });
-  const navigate = useNavigate();
   const { categoryId } = useParams();
+  const navigate = useNavigate();
+  const [status, setStatus] = useState("loading"); // loading | error | notFound | ready
+  const [category, setCategory] = useState(null);
+  const submittingRef = useRef(false);
 
-  useEffect(() => {
-    const fetchCategory = async () => {
-      try {
-        const response = await axiosInstance.get(
-          `/admin/categories/edit/${categoryId}`
-        );
-        const category = response.data;
-        setInitialValues({
-          name: category.name,
-          description: category.description,
-        });
-      } catch (error) {
-        toast("Failed to fetch category details.");
-        console.error(error);
+  const fetchCategory = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const response = await axiosInstance.get(
+        `/admin/categories/edit/${categoryId}`
+      );
+      if (!response.data?._id) {
+        setStatus("notFound");
+        return;
       }
-    };
-
-    if (categoryId) {
-      fetchCategory();
+      setCategory(response.data);
+      setStatus("ready");
+    } catch (error) {
+      console.error("Error fetching category:", error);
+      // Any answer from the server (400/404/500 for a bad ID) means there is
+      // no such category; no answer at all is a connection problem.
+      setStatus(error.response ? "notFound" : "error");
     }
   }, [categoryId]);
 
-  const validationSchema = Yup.object().shape({
-    name: Yup.string()
-      .trim()
-      .matches(/^[a-zA-Z\s]*$/, "Only letters are allowed")
-      .required("Category Name is required"),
-    description: Yup.string()
-      .trim()
-      .matches(/^[a-zA-Z\s]*$/, "Only letters are allowed")
-      .required("Category Description is required"),
+  useEffect(() => {
+    fetchCategory();
+  }, [fetchCategory]);
+
+  const formik = useFormik({
+    enableReinitialize: true,
+    initialValues: {
+      name: category?.name ?? "",
+      description: category?.description ?? "",
+    },
+    validationSchema: categorySchema,
+    onSubmit: async (values, { setFieldError }) => {
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      try {
+        await axiosInstance.put(`/admin/edit-category/${categoryId}`, {
+          name: values.name.trim(),
+          description: values.description.trim(),
+        });
+        toast.success(`Category "${values.name.trim()}" updated`);
+        navigate("/admin/categories");
+      } catch (error) {
+        console.error("Update error:", error);
+        // 400 carries the reason, e.g. the name is already used by another category.
+        if (error.response?.status === 400) {
+          setFieldError(
+            "name",
+            errorMessage(error, "A category with this name already exists.")
+          );
+        } else {
+          toast.error(errorMessage(error, "Couldn't save the category. Please try again."));
+        }
+      } finally {
+        submittingRef.current = false;
+      }
+    },
   });
 
-  const handleUpdateCategory = async (values, { setSubmitting }) => {
-    try {
-      const response = await axiosInstance.put(
-        `/admin/edit-category/${categoryId}`,
-        values
-      );
-      if (response.status === 200) {
-        toast.success("Category updated successfully.");
-        navigate("/admin/categories");
-      } else {
-        toast.error("Failed to update category. Please try again.");
-      }
-    } catch (error) {
-      // 400 carries the reason, e.g. the name is already used by another category.
-      toast.error(error.response?.data?.message || "Error updating category.");
-      console.error("Update error:", error);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const header = (
+    <PageHeader
+      title="Edit category"
+      breadcrumbs={[
+        { label: "Categories", to: "/admin/categories" },
+        { label: category?.name || "Edit category" },
+      ]}
+    />
+  );
+
+  if (status === "loading") {
+    return (
+      <div className="space-y-6">
+        {header}
+        <div className="max-w-2xl">
+          <FormSkeleton fields={2} />
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "notFound") {
+    return (
+      <div className="space-y-6">
+        {header}
+        <NotFoundState
+          title="Category not found"
+          description="This category doesn't exist or has been removed."
+          backTo="/admin/categories"
+          backLabel="Back to categories"
+        />
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className="space-y-6">
+        {header}
+        <ErrorState title="Couldn't load this category" onRetry={fetchCategory} />
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-gray-100">
-      <main className="flex-1 p-6">
-        <h2 className="text-2xl font-semibold mb-6">Edit Category</h2>
-        <div className="mb-10">
-          <Formik
-            initialValues={initialValues}
-            validationSchema={validationSchema}
-            onSubmit={handleUpdateCategory}
-            enableReinitialize
-          >
-            {({ isSubmitting }) => (
-              <Form className="bg-white p-6 rounded-lg shadow-lg flex flex-col gap-4">
-                <div className="w-full">
-                  <label
-                    htmlFor="name"
-                    className="block mb-2 text-sm font-semibold"
-                  >
-                    Category Name:
-                  </label>
-                  <Field
-                    as={Input}
-                    type="text"
-                    id="name"
-                    name="name"
-                    placeholder="Enter Category Name"
-                  />
-                  <ErrorMessage
-                    name="name"
-                    component="div"
-                    className="text-red-600 text-sm mt-1"
-                  />
-                </div>
-                <div className="w-full">
-                  <label
-                    htmlFor="description"
-                    className="block mb-2 text-sm font-semibold"
-                  >
-                    Category Description:
-                  </label>
-                  <Field
-                    as={Textarea}
-                    id="description"
-                    name="description"
-                    placeholder="Enter Category Description"
-                    rows={6}
-                  />
-                  <ErrorMessage
-                    name="description"
-                    component="div"
-                    className="text-red-600 text-sm mt-1"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full lg:w-32 self-end"
-                >
-                  Update Category
-                </Button>
-              </Form>
-            )}
-          </Formik>
-        </div>
-      </main>
+    <div className="space-y-6">
+      {header}
+      <form
+        onSubmit={formik.handleSubmit}
+        noValidate
+        className="max-w-2xl animate-in fade-in-0 duration-300 motion-reduce:animate-none"
+      >
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">Category details</CardTitle>
+            <CardDescription>
+              Changes show in the store as soon as you save.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CategoryFields formik={formik} idPrefix="edit-category" />
+          </CardContent>
+          <CardFooter className="flex flex-col-reverse gap-2 border-t pt-6 sm:flex-row sm:justify-end">
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link to="/admin/categories">Cancel</Link>
+            </Button>
+            <Button
+              type="submit"
+              className="w-full sm:w-auto"
+              disabled={formik.isSubmitting}
+            >
+              {formik.isSubmitting && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              {formik.isSubmitting ? "Saving…" : "Save changes"}
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
     </div>
   );
 }

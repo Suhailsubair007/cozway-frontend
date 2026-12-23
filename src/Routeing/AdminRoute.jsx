@@ -1,6 +1,5 @@
-import React, { Suspense, lazy } from 'react';
-import { Routes, Route } from "react-router-dom";
-import { Toaster } from "sonner";
+import { Suspense, lazy } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Aside from "@/ReuseComponets/Admin/Aside";
 import { LoadingSpinner } from "@/ReuseComponets/User/LoadingSpinner";
 
@@ -36,7 +35,6 @@ const AdminRoute = () => {
           <Route path="/product/add" element={<AddProduct />} />
           <Route path="/product" element={<Product />} />
           <Route path="/product/edit/:productId" element={<EditProduct />} />
-          <Route path="/product" element={<Product />} />
           <Route path="/customers" element={<UserList />} />
           <Route path="/orders" element={<OrderManagement />} />
           <Route path="/new/:id" element={<AdminOrderDetail />} />
@@ -44,9 +42,9 @@ const AdminRoute = () => {
           <Route path="/offer" element={<Offer />} />
           <Route path="/report" element={<SalesReport />} />
           <Route path="/banner" element={<Banner />} />
+          <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
         </Routes>
       </main>
-      <Toaster richColors position="bottom-center" />
       </Suspense>
     </>
   );

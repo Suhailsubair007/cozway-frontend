@@ -4,6 +4,9 @@ import { GoogleOAuthProvider } from "@react-oauth/google";
 import App from "./App.jsx";
 import "./index.css";
 import store from "./redux/Store.jsx";
+import { setupAdminSessionHandling } from "./config/axiosConfig";
+
+setupAdminSessionHandling(store);
 
 createRoot(document.getElementById("root")).render(
   <Provider store={store}>

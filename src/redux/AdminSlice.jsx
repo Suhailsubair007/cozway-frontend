@@ -1,10 +1,18 @@
 import { createSlice } from "@reduxjs/toolkit";
 import Cookies from "js-cookie";  // Import js-cookie
 
+// A corrupt adminInfo entry must not crash the whole app on start-up.
+const loadAdminInfo = () => {
+  try {
+    return JSON.parse(localStorage.getItem("adminInfo")) ?? null;
+  } catch {
+    localStorage.removeItem("adminInfo");
+    return null;
+  }
+};
+
 const initialState = {
-  adminInfo: localStorage.getItem("adminInfo")
-    ? JSON.parse(localStorage.getItem("adminInfo"))
-    : null,
+  adminInfo: loadAdminInfo(),
 };
 
 const adminSlice = createSlice({

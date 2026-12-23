@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import axiosInstance from "@/config/axiosConfig";
 import {
   Dialog,
@@ -18,18 +19,27 @@ import {
 } from "@/components/ui/select";
 import { validateCouponForm } from "../../utils/Validations";
 
+const EMPTY_FORM = {
+  code: "",
+  description: "",
+  discount_type: "percentage",
+  discount_value: "",
+  min_purchase_amount: "",
+  max_discount_amount: "",
+  expiration_date: "",
+  usage_limit: "",
+};
+
 export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
-  const [formData, setFormData] = useState({
-    code: "",
-    description: "",
-    discount_type: "percentage",
-    discount_value: "",
-    min_purchase_amount: "",
-    max_discount_amount: "",
-    expiration_date: "",
-    usage_limit: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
+
+  // Start every new coupon from a blank form.
+  const handleClose = () => {
+    setFormData(EMPTY_FORM);
+    setErrors({});
+    onClose();
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -54,17 +64,20 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
 
     if (Object.keys(validationErrors).length === 0) {
       try {
-        const response = await axiosInstance.post("/admin/coupon", formData);
+        await axiosInstance.post("/admin/coupon", formData);
         onCouponAdded();
-        onClose();
+        handleClose();
       } catch (error) {
-        console.error(error.response?.data?.message || "An error occurred");
+        console.error(error);
+        toast.error(
+          error.response?.data?.message || "Failed to add the coupon."
+        );
       }
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Add New Coupon</DialogTitle>
@@ -103,7 +116,7 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
             <div className="space-y-2">
               <Label htmlFor="discountType">Discount Type</Label>
               <Select
-                defaultValue="percentage"
+                value={formData.discount_type}
                 onValueChange={handleSelectChange}
               >
                 <SelectTrigger>
@@ -196,7 +209,8 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
             </div>
           </div>
           <div className="flex justify-end gap-4">
-            <Button variant="outline" onClick={onClose}>
+            {/* type="button" so Cancel doesn't submit the form */}
+            <Button type="button" variant="outline" onClick={handleClose}>
               Cancel
             </Button>
             <Button type="submit">Add Coupon</Button>

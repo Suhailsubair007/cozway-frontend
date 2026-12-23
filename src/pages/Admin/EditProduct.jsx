@@ -41,6 +41,7 @@ const EditProduct = () => {
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -57,7 +58,8 @@ const EditProduct = () => {
           offerPrice: productData.offerPrice
             ? productData.offerPrice.toString()
             : "",
-          category: productData.category.name || "",
+          // The category dropdown and the backend both use the category id.
+          category: productData.category?._id || "",
           fit: productData.fit || "",
           sleeve: productData.sleeve || "",
           sizes: productData.sizes.reduce(
@@ -67,7 +69,11 @@ const EditProduct = () => {
             },
             { S: "", M: "", L: "", XL: "", XXL: "" }
           ),
-          images: productData.images || Array(5).fill(""),
+          // Always 5 slots, so a new image can go in any empty one.
+          images: [...(productData.images || []), ...Array(5).fill(null)].slice(
+            0,
+            5
+          ),
         });
       } catch (error) {
         console.error("Error fetching product details:", error);
@@ -134,16 +140,13 @@ const EditProduct = () => {
     return error;
   };
 
+  // Keep what the admin typed (spaces included); name and description are
+  // trimmed on submit.
   const handleChange = (e) => {
     const { name, value } = e.target;
-    const trimmedValue = value.trim();
-    const error = validateField(name, trimmedValue);
+    const error = validateField(name, value.trim());
     setErrors((prev) => ({ ...prev, [name]: error }));
-    setProduct((prev) => ({
-      ...prev,
-      [name]: name === "price" ? value : trimmedValue,
-      [name]: name === "offerPrice" ? value : trimmedValue,
-    }));
+    setProduct((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSizeChange = (size, value) => {
@@ -189,27 +192,24 @@ const EditProduct = () => {
     }
   };
 
-  const uploadImagesToCloudinary = async () => {
-    const uploadPromises = product.images.map(async (file) => {
-      if (!file) return null;
+  // Existing images are already URLs and are kept as they are; only newly
+  // cropped images (Blobs) are uploaded. Throws if any upload fails, so the
+  // product is never saved with an image silently missing.
+  const uploadNewImages = async () => {
+    const uploads = product.images.filter(Boolean).map(async (image) => {
+      if (typeof image === "string") return image;
 
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", image);
       formData.append("upload_preset", "cozway");
-
-      try {
-        const response = await axios.post(
-          "https://api.cloudinary.com/v1_1/dupo7yv88/image/upload",
-          formData
-        );
-        return response.data.secure_url;
-      } catch (error) {
-        console.error("Error uploading image:", error);
-        return null;
-      }
+      const response = await axios.post(
+        "https://api.cloudinary.com/v1_1/dupo7yv88/image/upload",
+        formData
+      );
+      return response.data.secure_url;
     });
 
-    return await Promise.all(uploadPromises);
+    return Promise.all(uploads);
   };
 
   const handleSubmit = async (e) => {
@@ -257,24 +257,32 @@ const EditProduct = () => {
       stock: Number(stock),
     }));
 
-    const imageUrls = await uploadImagesToCloudinary();
-    const filteredImages = imageUrls.filter((url) => url !== null);
+    if (!product.images.some(Boolean)) {
+      toast.error("Add at least one image.");
+      return;
+    }
 
-    if (filteredImages.length === 0) {
-      toast("Error uploading images");
+    setIsSubmitting(true);
+    let images;
+    try {
+      images = await uploadNewImages();
+    } catch (error) {
+      console.error("Error uploading image:", error);
+      toast.error("An image failed to upload. Please try again.");
+      setIsSubmitting(false);
       return;
     }
 
     const updatedProduct = {
-      name,
-      description,
+      name: name.trim(),
+      description: description.trim(),
       price: Number(price),
       offerPrice: Number(offerPrice),
       category,
       fit,
       sleeve,
       sizes: sizeArray,
-      images: filteredImages,
+      images,
     };
 
     try {
@@ -291,6 +299,8 @@ const EditProduct = () => {
     } catch (error) {
       console.error("Error:", error);
       toast.error(error.response?.data?.message || "Error updating product.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -436,10 +446,11 @@ const EditProduct = () => {
                   <SelectTrigger>
                     <SelectValue placeholder="Select Fit Type" />
                   </SelectTrigger>
+                  {/* Values must match the Product model's enum. */}
                   <SelectContent>
-                    <SelectItem value="regular">Regular Fit</SelectItem>
-                    <SelectItem value="slim">Slim Fit</SelectItem>
-                    <SelectItem value="loose">Loose Fit</SelectItem>
+                    <SelectItem value="Regular Fit">Regular Fit</SelectItem>
+                    <SelectItem value="Slim Fit">Slim Fit</SelectItem>
+                    <SelectItem value="Loose Fit">Loose Fit</SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -456,36 +467,40 @@ const EditProduct = () => {
                     <SelectValue placeholder="Select Sleeve" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="half">Half Sleeve</SelectItem>
-                    <SelectItem value="full">Full Sleeve</SelectItem>
+                    <SelectItem value="Full Sleeve">Full Sleeve</SelectItem>
+                    <SelectItem value="Half Sleeve">Half Sleeve</SelectItem>
+                    <SelectItem value="Elbow Sleeve">Elbow Sleeve</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-4">
                 {Object.entries(product.sizes).map(([size, stock]) => (
-                  <>
-                    <Input
-                      key={size}
-                      placeholder={`${size} (size)`}
-                      label={size}
-                      name={`sizes.${size}`}
-                      value={stock}
-                      onChange={(e) => handleSizeChange(size, e.target.value)}
-                      error={errors[`sizes.${size}`]}
-                    />
+                  <div key={size}>
+                    <div className="flex items-center space-x-2">
+                      <Label htmlFor={`stock-${size}`} className="w-10">
+                        {size}
+                      </Label>
+                      <Input
+                        id={`stock-${size}`}
+                        placeholder="Stock"
+                        name={`sizes.${size}`}
+                        value={stock}
+                        onChange={(e) => handleSizeChange(size, e.target.value)}
+                      />
+                    </div>
                     {errors[`sizes.${size}`] && (
                       <p className="text-red-500 text-sm mt-1">
                         {errors[`sizes.${size}`]}
                       </p>
                     )}
-                  </>
+                  </div>
                 ))}
               </div>
             </div>
 
-            <Button type="submit" className="w-full">
-              Update Product
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? "Updating..." : "Update Product"}
             </Button>
           </form>
         </CardContent>

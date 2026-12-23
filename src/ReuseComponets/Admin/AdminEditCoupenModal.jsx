@@ -224,7 +224,8 @@ export default function AdminEditCouponModal({
             </div>
           </div>
           <div className="flex justify-end gap-4">
-            <Button variant="outline" onClick={onClose}>
+            {/* type="button" so Cancel doesn't submit the form */}
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit">Update Coupon</Button>

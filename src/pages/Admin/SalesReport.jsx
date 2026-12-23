@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import axiosInstance from "@/config/axiosConfig";
 import { saveAs } from "file-saver";
@@ -27,88 +28,114 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
+const ITEMS_PER_PAGE = 5;
+
+const EMPTY_REPORT = {
+  salesReport: [],
+  totalSalesCount: 0,
+  totalOrderAmount: 0,
+  totalDiscount: 0,
+  totalPage: 0,
+  page: 1,
+};
+
 export default function SalesReport() {
   const [activeTab, setActiveTab] = useState("daily");
   const [currentPage, setCurrentPage] = useState(1);
+  // The date inputs only change startDate/endDate. The custom report uses
+  // appliedRange, which is set when the admin clicks Apply.
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const itemsPerPage = 5;
+  const [appliedRange, setAppliedRange] = useState(null);
+  const [salesData, setSalesData] = useState(EMPTY_REPORT);
 
-  const [salesData, setSalesData] = useState({
-    salesReport: [],
-    totalSalesCount: 0,
-    totalOrderAmount: 0,
-    totalDiscount: 0,
-    totalPage: 1,
-    page: 1,
-  });
+  const isCustom = activeTab === "custom";
+  const canLoad = !isCustom || appliedRange !== null;
+
+  const reportQuery = () => {
+    const params = new URLSearchParams({ period: activeTab });
+    if (isCustom) {
+      params.set("startDate", appliedRange.startDate);
+      params.set("endDate", appliedRange.endDate);
+    }
+    return params;
+  };
 
   useEffect(() => {
-    fetchReports(currentPage);
-  }, [currentPage, activeTab, startDate, endDate]);
-
-  const fetchReports = async (page) => {
-    try {
-
-      const response = await axiosInstance.get(
-        `/admin/report?period=${activeTab}&page=${page}&limit=5&startDate=${startDate}&endDate=${endDate}`
-      );
-      setSalesData(response.data);
-    } catch (error) {
-      console.error("Error fetching sales report:", error);
+    if (!canLoad) {
+      setSalesData(EMPTY_REPORT);
+      return;
     }
-  };
+    const fetchReports = async () => {
+      try {
+        const params = reportQuery();
+        params.set("page", currentPage);
+        params.set("limit", ITEMS_PER_PAGE);
+        const response = await axiosInstance.get(`/admin/report?${params}`);
+        setSalesData(response.data);
+      } catch (error) {
+        console.error("Error fetching sales report:", error);
+        toast.error(
+          error.response?.data?.message || "Failed to load the sales report."
+        );
+      }
+    };
+    fetchReports();
+    // reportQuery only reads activeTab and appliedRange, which are listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, activeTab, appliedRange]);
 
   const tabContent = ["daily", "weekly", "monthly", "yearly", "custom"];
 
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-
-
-  const totalPages = Math.ceil(
-    (salesData[activeTab]?.length || 0) / itemsPerPage
-  );
+  const totalPages = salesData.totalPage || 0;
+  const totalEntries = salesData.totalSalesCount || 0;
+  const firstEntry = totalEntries === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1;
+  const lastEntry = Math.min(currentPage * ITEMS_PER_PAGE, totalEntries);
 
   const handlePageChange = (pageNumber) => {
+    if (pageNumber < 1 || pageNumber > totalPages) return;
     setCurrentPage(pageNumber);
   };
 
   const handleApplyDateFilter = () => {
+    if (!startDate || !endDate) {
+      toast.error("Choose both a start date and an end date.");
+      return;
+    }
+    if (startDate > endDate) {
+      toast.error("The start date must be before the end date.");
+      return;
+    }
     setCurrentPage(1);
-    fetchReports(1);
+    setAppliedRange({ startDate, endDate });
   };
 
-  const handlePdfDownload = async () => {
+  const downloadReport = async (format, mimeType, fileName) => {
+    if (!canLoad) {
+      toast.error("Apply a date range first.");
+      return;
+    }
     try {
       const response = await axiosInstance.get(
-        `/admin/download/report/pdf?period=${activeTab}&startDate=${startDate}&endDate=${endDate}`,
+        `/admin/download/report/${format}?${reportQuery()}`,
         { responseType: "blob" }
       );
-
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      saveAs(blob, "SALES REPORT.pdf");
-
+      saveAs(new Blob([response.data], { type: mimeType }), fileName);
     } catch (error) {
       console.error(error);
+      toast.error("Failed to download the report.");
     }
   };
 
-  const handleXldownload = async () => {
-    try {
-      const response = await axiosInstance.get(
-        `/admin/download/report/xl?period=${activeTab}&startDate=${startDate}&endDate=${endDate}`,
-        { responseType: "blob" }
-      );
+  const handlePdfDownload = () =>
+    downloadReport("pdf", "application/pdf", "SALES REPORT.pdf");
 
-      const blob = new Blob([response.data], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      saveAs(blob, "SalesReport.xlsx");
-
-    } catch (error) {
-      console.error(error);
-    }
-  };
+  const handleXldownload = () =>
+    downloadReport(
+      "xl",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "SalesReport.xlsx"
+    );
 
   return (
     <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8 h-screen">
@@ -147,6 +174,7 @@ export default function SalesReport() {
                   if (tab !== "custom") {
                     setStartDate("");
                     setEndDate("");
+                    setAppliedRange(null);
                   }
                 }}
               >
@@ -171,6 +199,11 @@ export default function SalesReport() {
               />
               <Button onClick={handleApplyDateFilter}>Apply</Button>
             </div>
+          )}
+          {isCustom && !appliedRange && (
+            <p className="text-sm text-gray-600 mb-4">
+              Choose a start and end date, then click Apply.
+            </p>
           )}
         </div>
 
@@ -220,9 +253,7 @@ export default function SalesReport() {
         {/* Pagination */}
         <div className="flex items-center justify-between mb-6">
           <div className="text-sm text-gray-700">
-            Showing {indexOfFirstItem + 1} to{" "}
-            {Math.min(indexOfLastItem, salesData[activeTab]?.length || 0)} of{" "}
-            {salesData[activeTab]?.length || 0} entries
+            Showing {firstEntry} to {lastEntry} of {totalEntries} entries
           </div>
           <div className="flex gap-2">
             <Button
@@ -245,7 +276,7 @@ export default function SalesReport() {
             <Button
               variant="outline"
               onClick={() => handlePageChange(currentPage + 1)}
-              disabled={currentPage === totalPages}
+              disabled={currentPage >= totalPages}
             >
               Next
               <ChevronRight className="h-4 w-4" />

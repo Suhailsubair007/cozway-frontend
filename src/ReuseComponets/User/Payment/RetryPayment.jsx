@@ -28,7 +28,7 @@ const RetryPayment = ({
         try {
           if (response.razorpay_payment_id) {
             setError(null);
-            const responce = await axiosInstance.post("/users//order/retry", {
+            const responce = await axiosInstance.post("/users/order/retry", {
               orderId,
               status: "Paid",
             });

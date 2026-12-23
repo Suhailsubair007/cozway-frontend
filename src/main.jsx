@@ -7,9 +7,13 @@ import "@fontsource-variable/plus-jakarta-sans";
 import App from "./App.jsx";
 import "./index.css";
 import store from "./redux/Store.jsx";
-import { setupAdminSessionHandling } from "./config/axiosConfig";
+import {
+  setupAdminSessionHandling,
+  setupUserSessionHandling,
+} from "./config/axiosConfig";
 
 setupAdminSessionHandling(store);
+setupUserSessionHandling(store);
 
 createRoot(document.getElementById("root")).render(
   <Provider store={store}>

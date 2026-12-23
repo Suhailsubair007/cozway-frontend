@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -24,6 +24,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  // The page UserPrivate sent the customer here from, if any.
+  const from = useLocation().state?.from ?? "/";
 
   const handleGoogleLogin = async (credentialResponse) => {
     try {
@@ -34,7 +36,7 @@ export default function Login() {
       );
       dispatch(setUserDetails(response.data.user));
       toast.success("Welcome back!");
-      navigate("/");
+      navigate(from, { replace: true });
     } catch (err) {
       toast.error(
         err.response?.data?.message ?? "Google sign-in failed. Please try again."
@@ -58,7 +60,7 @@ export default function Login() {
       );
       if (response.status === 200) {
         dispatch(setUserDetails(response.data.user));
-        navigate("/");
+        navigate(from, { replace: true });
         toast.success(response.data.message || "Welcome back!");
       }
     } catch (err) {

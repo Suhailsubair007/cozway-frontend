@@ -41,6 +41,8 @@ export default function ResetPassword() {
       } catch (error) {
         console.error("Error resetting password:", error);
         toast.error(error.response?.data?.message ?? "Couldn't reset your password. Please try again.");
+        // The 10-minute window after verifying the code has passed.
+        if (error.response?.status === 401) navigate("/forgotPassword", { replace: true });
       }
     },
   });

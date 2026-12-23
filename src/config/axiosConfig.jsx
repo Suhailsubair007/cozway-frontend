@@ -1,6 +1,7 @@
 import axios from "axios";
 import { toast } from "sonner";
 import { logoutAdmin } from "@/redux/AdminSlice";
+import { logoutUser } from "@/redux/UserSlice";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_BASE_URL,
@@ -72,6 +73,47 @@ export const setupAdminSessionHandling = (store) => {
 
       // The page that sent this request is being unmounted by the redirect.
       // Leave its promise pending so it doesn't also show its own error toast.
+      return new Promise(() => {});
+    },
+  );
+};
+
+// Codes verifyUser (backend middleware/userAuth.js) sends when the customer's
+// session is gone: logged out, expired, account deleted, or account blocked.
+const USER_SESSION_MESSAGES = {
+  SESSION_EXPIRED: "Your session has expired. Please log in again.",
+  ACCOUNT_BLOCKED: "Your account is blocked. Please contact support.",
+};
+const USER_SESSION_TOAST_ID = "user-session-ended";
+
+// Logs the customer out on the client when the server says their session is
+// gone; UserPrivate then sends them to the login page, which brings them back
+// after they log in. Other errors are passed through untouched.
+export const setupUserSessionHandling = (store) => {
+  axiosInstance.interceptors.request.use((config) => {
+    // As for admins: a late reply from an old session must not log out a
+    // customer who has logged in again since.
+    if (!isAdminApiPath(getApiPath(config))) {
+      config.userSession = store.getState().user.userInfo;
+    }
+    return config;
+  });
+
+  axiosInstance.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      const message = USER_SESSION_MESSAGES[error?.response?.data?.code];
+      const { userInfo } = store.getState().user;
+      if (!message || !userInfo || userInfo !== error.config?.userSession) {
+        return Promise.reject(error);
+      }
+
+      store.dispatch(logoutUser());
+      toast.error(message, { id: USER_SESSION_TOAST_ID });
+
+      // A protected page that sent this request is being unmounted by the
+      // redirect. Leave its promise pending so it doesn't also show its own
+      // error toast.
       return new Promise(() => {});
     },
   );

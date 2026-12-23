@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Layers, Pencil, Plus, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
 import axiosInstance from "@/config/axiosConfig";
@@ -31,23 +31,22 @@ import { paginate, usePageParam } from "@/ReuseComponets/Admin/common/pagination
 import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
 import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
 import IconButton from "@/ReuseComponets/Admin/common/IconButton";
-import AddCategoryDialog from "@/ReuseComponets/Admin/category/AddCategoryDialog";
+import ImageWithFallback from "@/ReuseComponets/Admin/common/ImageWithFallback";
 import { errorMessage } from "@/ReuseComponets/Admin/category/categorySchema";
 import { formatNumber } from "@/utils/format";
 
 const PAGE_SIZE = 10;
-const COLUMNS = 4;
+const COLUMNS = 5;
 
-// Categories list (/admin/categories): search, list/unlist, edit, and an
-// "Add category" dialog. The API returns every category, so search and
-// paging happen here.
+// Categories list (/admin/categories): search, list/unlist, edit, product
+// counts. Adding a category has its own page. The API returns every
+// category, so search and paging happen here.
 export default function Categories() {
   const navigate = useNavigate();
   const [categories, setCategories] = useState([]);
   const [status, setStatus] = useState("loading"); // loading | error | ready
   const [search, setSearch] = useState("");
   const [page, setPage] = usePageParam();
-  const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingIds, setPendingIds] = useState(() => new Set());
   const [unlistTarget, setUnlistTarget] = useState(null);
 
@@ -85,17 +84,6 @@ export default function Categories() {
 
   const handleSearchChange = (event) => {
     setSearch(event.target.value);
-    if (page !== 1) setPage(1);
-  };
-
-  // New categories go to the top of the list so the admin sees them at once.
-  const handleAdded = (category) => {
-    if (!category?._id) {
-      fetchCategories();
-      return;
-    }
-    setCategories((prev) => [category, ...prev]);
-    setSearch("");
     if (page !== 1) setPage(1);
   };
 
@@ -146,9 +134,11 @@ export default function Categories() {
   };
 
   const addButton = (
-    <Button onClick={() => setIsAddOpen(true)}>
-      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-      Add category
+    <Button asChild>
+      <Link to="/admin/categories/add">
+        <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+        Add category
+      </Link>
     </Button>
   );
 
@@ -195,8 +185,9 @@ export default function Categories() {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead>Name</TableHead>
+            <TableHead>Category</TableHead>
             <TableHead className="hidden md:table-cell">Description</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">Products</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="w-16 text-right">
               <span className="sr-only">Actions</span>
@@ -215,13 +206,36 @@ export default function Categories() {
           ) : (
             pageItems.map((category) => (
               <TableRow key={category._id}>
-                <TableCell className="font-medium">{category.name}</TableCell>
+                <TableCell className="py-3">
+                  <div className="flex items-center gap-3">
+                    <ImageWithFallback
+                      src={category.image}
+                      alt=""
+                      width={36}
+                      className="h-12 w-9 shrink-0 rounded-md border"
+                      fallbackIcon={Layers}
+                    />
+                    <div className="min-w-0">
+                      <p className="font-medium">{category.name}</p>
+                      <p className="text-xs text-muted-foreground sm:hidden">
+                        {formatNumber(category.productCount ?? 0)}{" "}
+                        {category.productCount === 1 ? "product" : "products"}
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
                 <TableCell className="hidden max-w-md md:table-cell">
                   <p
                     className="truncate text-muted-foreground"
                     title={category.description}
                   >
                     {category.description || "—"}
+                  </p>
+                </TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                  <p className="font-medium">{formatNumber(category.productCount ?? 0)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatNumber(category.listedProductCount ?? 0)} listed
                   </p>
                 </TableCell>
                 <TableCell>
@@ -307,12 +321,6 @@ export default function Categories() {
           </CardFooter>
         )}
       </Card>
-
-      <AddCategoryDialog
-        open={isAddOpen}
-        onOpenChange={setIsAddOpen}
-        onAdded={handleAdded}
-      />
 
       <ConfirmDialog
         open={Boolean(unlistTarget)}

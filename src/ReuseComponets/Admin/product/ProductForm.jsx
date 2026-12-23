@@ -1,16 +1,26 @@
 /* eslint-disable react/prop-types */
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Cropper from "react-easy-crop";
-import { ImagePlus, Loader2, RefreshCw, X } from "lucide-react";
+import {
+  Eye,
+  FileText,
+  ImagePlus,
+  Images,
+  IndianRupee,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Ruler,
+  Shirt,
+  Star,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import axiosInstance from "@/config/axiosConfig";
 import { getCroppedImg } from "@/config/cropImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
@@ -26,40 +36,49 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import FormField, { FieldError } from "@/ReuseComponets/Admin/common/FormField";
+import ChoiceChips from "@/ReuseComponets/Admin/common/ChoiceChips";
 import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
 import IconButton from "@/ReuseComponets/Admin/common/IconButton";
+import ImageCropDialog from "@/ReuseComponets/Admin/common/ImageCropDialog";
 import ImageWithFallback from "@/ReuseComponets/Admin/common/ImageWithFallback";
-import { cn } from "@/lib/utils";
-import { formatNumber } from "@/utils/format";
 import {
-  DESCRIPTION_MAX,
-  FIT_OPTIONS,
-  IMAGE_SLOTS,
   IMAGE_TYPES,
+  droppedImageFile,
+  imageFileError,
+} from "@/ReuseComponets/Admin/common/uploadImage";
+import { cn } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/utils/format";
+import {
+  COLLAR_OPTIONS,
+  COLOR_OPTIONS,
+  FABRIC_OPTIONS,
+  FIT_OPTIONS,
+  PATTERN_OPTIONS,
   SIZES,
   SLEEVE_OPTIONS,
-  imageFileError,
+  colorSwatch,
+  homeSectionFor,
+  optionLabel,
+} from "@/utils/productOptions";
+import {
+  CARE_MAX,
+  DESCRIPTION_MAX,
+  IMAGES_REQUIRED,
+  IMAGE_SLOTS,
+  STANDARD_CARE,
+  countImages,
+  discountOf,
   snapshot,
   validateProduct,
 } from "./productFormUtils";
 
 const CROP_ASPECT = 2 / 3;
-// Mount the cropper after the dialog's open animation (200ms): react-easy-crop
-// measures its box once, and a box that is still scaling gives a wrong crop area.
-const CROPPER_DELAY_MS = 220;
 // Displayed width of an image tile, for the resized Cloudinary copy.
-const TILE_WIDTH = 120;
+const TILE_WIDTH = 160;
+const PHOTO_TIPS = ["Front on a model", "Back or side", "Collar or fabric close-up", "Flat lay or full look"];
 
-const slotLabel = (index) => (index === 0 ? "main image" : `image ${index + 1}`);
+const slotName = (index) => (index === 0 ? "cover photo" : `photo ${index + 1}`);
 
 // Input with a ₹ prefix. Takes the props FormField adds (id, aria-*), so the
 // label still points at the real input.
@@ -108,9 +127,9 @@ const SelectField = forwardRef(function SelectField(
   );
 });
 
-// Preview for an image slot: an uploaded URL (resized by Cloudinary), or a
-// cropped Blob that hasn't been uploaded yet.
-function ImagePreview({ image, alt }) {
+// Preview for an image: an uploaded URL (resized by Cloudinary), or a cropped
+// Blob that hasn't been uploaded yet.
+function ImagePreview({ image, alt, width = TILE_WIDTH }) {
   const [blobUrl, setBlobUrl] = useState(null);
   const isBlob = image && typeof image !== "string";
 
@@ -129,174 +148,196 @@ function ImagePreview({ image, alt }) {
     <ImageWithFallback
       src={isBlob ? blobUrl : image}
       alt={alt}
-      width={isBlob ? undefined : TILE_WIDTH}
+      width={isBlob ? undefined : width}
       className="h-full w-full"
       fallbackLabel="Can't load"
     />
   );
 }
 
-function ImageSlot({ index, image, invalid, onPick, onRemove }) {
-  const label = slotLabel(index);
+function SectionCard({ icon: Icon, title, description, aside, children }) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-start gap-3 space-y-0">
+        {Icon && (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
+          <CardTitle className="text-base font-semibold">{title}</CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+        </div>
+        {aside}
+      </CardHeader>
+      <CardContent className="space-y-5">{children}</CardContent>
+    </Card>
+  );
+}
+
+function PhotoSlot({ index, image, invalid, onPick, onRemove, onMakeCover, onDropFile }) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const name = slotName(index);
+  const isCover = index === 0;
+  const isRequired = index < IMAGES_REQUIRED;
+
+  const dropProps = {
+    onDragOver: (event) => {
+      event.preventDefault();
+      setIsDragOver(true);
+    },
+    onDragLeave: () => setIsDragOver(false),
+    onDrop: (event) => {
+      event.preventDefault();
+      setIsDragOver(false);
+      onDropFile(event);
+    },
+  };
+
   return (
     <div className="space-y-1.5">
       <div
+        {...dropProps}
         className={cn(
-          "relative aspect-[2/3] overflow-hidden rounded-md border",
+          "group relative aspect-[2/3] overflow-hidden rounded-lg border bg-muted/30 transition-colors",
           !image && "border-dashed",
-          invalid && !image && "border-destructive"
+          invalid && !image && "border-destructive bg-destructive/5",
+          isDragOver && "border-primary bg-primary/5 ring-2 ring-primary/30"
         )}
       >
         {image ? (
           <>
-            <ImagePreview image={image} alt={`Product ${label}`} />
-            <div className="absolute right-1.5 top-1.5 flex gap-1">
+            <ImagePreview image={image} alt={`Product ${name}`} />
+            {isCover && (
+              <span className="absolute left-1.5 top-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[11px] font-semibold shadow-sm">
+                Cover
+              </span>
+            )}
+            <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
               <IconButton
-                label={`Replace ${label}`}
+                label={`Replace ${name}`}
                 onClick={onPick}
-                className="h-8 w-8 bg-background/90 shadow-sm hover:bg-background"
+                className="h-7 w-7 bg-background/90 shadow-sm hover:bg-background"
               >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               </IconButton>
               <IconButton
-                label={`Remove ${label}`}
+                label={`Remove ${name}`}
                 tone="danger"
                 onClick={onRemove}
-                className="h-8 w-8 bg-background/90 shadow-sm hover:bg-background"
+                className="h-7 w-7 bg-background/90 shadow-sm hover:bg-background"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </IconButton>
+              {!isCover && (
+                <IconButton
+                  label="Make this the cover photo"
+                  onClick={onMakeCover}
+                  className="h-7 w-7 bg-background/90 shadow-sm hover:bg-background"
+                >
+                  <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                </IconButton>
+              )}
             </div>
           </>
         ) : (
           <button
             type="button"
             onClick={onPick}
-            aria-label={`Add ${label}`}
+            aria-label={`Add ${name}`}
             data-invalid={invalid ? "true" : undefined}
-            className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <ImagePlus className="h-5 w-5" aria-hidden="true" />
-            <span className="text-xs font-medium">Add</span>
+            <span className="text-xs font-medium">{isCover ? "Add cover" : "Add photo"}</span>
+            <span className="hidden text-[11px] leading-tight sm:block">or drop here</span>
           </button>
         )}
       </div>
-      <p
-        className={cn(
-          "text-center text-xs",
-          index === 0 ? "font-medium text-foreground" : "text-muted-foreground"
-        )}
-      >
-        {index === 0 ? "Main image" : `Image ${index + 1}`}
+      <p className="text-center text-xs">
+        <span className={cn(isCover ? "font-medium text-foreground" : "text-muted-foreground")}>
+          {isCover ? "Cover" : `Photo ${index + 1}`}
+        </span>
+        <span className={cn("ml-1", isRequired ? "text-muted-foreground" : "text-muted-foreground/70")}>
+          · {isRequired ? "Required" : "Optional"}
+        </span>
       </p>
     </div>
   );
 }
 
-// Crop step for a picked image, in a real dialog (Esc, focus trap, ✕ inside).
-function CropDialog({ source, onCancel, onConfirm }) {
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [areaPixels, setAreaPixels] = useState(null);
-  const [ready, setReady] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Every new image starts centred and unzoomed.
-  useEffect(() => {
-    setCrop({ x: 0, y: 0 });
-    setZoom(1);
-    setAreaPixels(null);
-    setReady(false);
-    if (!source) return undefined;
-    const timer = setTimeout(() => setReady(true), CROPPER_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [source]);
-
-  const handleCropComplete = useCallback((_area, pixels) => {
-    setAreaPixels(pixels);
-  }, []);
-
-  const handleConfirm = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    try {
-      await onConfirm(areaPixels);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+// How the product will look in the shop grid, updated as the admin types.
+function ShopPreview({ values, categoryName }) {
+  const cover = values.images.find(Boolean) ?? null;
+  const discount = discountOf(values.price, values.offerPrice);
+  const selling = Number(values.offerPrice) > 0 ? Number(values.offerPrice) : Number(values.price);
+  const swatch = colorSwatch(values.color);
+  const details = [
+    values.fabric && optionLabel(FABRIC_OPTIONS, values.fabric),
+    values.fit && `${optionLabel(FIT_OPTIONS, values.fit)} fit`,
+    values.sleeve && optionLabel(SLEEVE_OPTIONS, values.sleeve),
+  ].filter(Boolean);
 
   return (
-    <Dialog
-      open={Boolean(source)}
-      onOpenChange={(open) => {
-        if (!open && !isSaving) onCancel();
-      }}
-    >
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Crop image</DialogTitle>
-          <DialogDescription>
-            Drag to position the image. Products are shown at 2:3.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="relative h-72 w-full overflow-hidden rounded-md bg-muted sm:h-96">
-          {source && ready ? (
-            <Cropper
-              image={source}
-              crop={crop}
-              zoom={zoom}
-              aspect={CROP_ASPECT}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={handleCropComplete}
-            />
+    <div className="rounded-lg bg-muted/50 p-4">
+      <div className="mx-auto w-full max-w-[220px] overflow-hidden rounded-lg border bg-background shadow-sm">
+        <div className="relative aspect-[2/3] bg-muted">
+          {cover ? (
+            <ImagePreview image={cover} alt="Cover photo preview" width={220} />
           ) : (
-            <Skeleton className="h-full w-full" />
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+              <Shirt className="h-8 w-8" aria-hidden="true" />
+              <span className="text-xs">Cover photo</span>
+            </div>
+          )}
+          {discount && (
+            <span className="absolute left-2 top-2 rounded bg-success px-1.5 py-0.5 text-[11px] font-semibold text-success-foreground">
+              {discount.percent}% off
+            </span>
           )}
         </div>
-        <div className="space-y-3">
-          <Label htmlFor="product-crop-zoom">Zoom</Label>
-          <Slider
-            id="product-crop-zoom"
-            min={1}
-            max={3}
-            step={0.1}
-            value={[zoom]}
-            onValueChange={(value) => setZoom(value[0])}
-          />
+        <div className="space-y-1.5 p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            {categoryName || "Category"}
+          </p>
+          <p className={cn("line-clamp-2 text-sm font-medium leading-snug", !values.name.trim() && "text-muted-foreground")}>
+            {values.name.trim() || "Product name"}
+          </p>
+          <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span className="text-sm font-semibold">
+              {selling > 0 ? formatCurrency(selling) : "₹—"}
+            </span>
+            {discount && (
+              <span className="text-xs text-muted-foreground line-through">
+                {formatCurrency(Number(values.price))}
+              </span>
+            )}
+          </div>
+          {(swatch || details.length > 0) && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {swatch && (
+                <span
+                  className="inline-block h-3 w-3 shrink-0 rounded-full border"
+                  style={{ background: swatch }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="line-clamp-1">
+                {[values.color && optionLabel(COLOR_OPTIONS, values.color), ...details].filter(Boolean).join(" · ")}
+              </span>
+            </p>
+          )}
         </div>
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-            Cancel
-          </Button>
-          <Button type="button" onClick={handleConfirm} disabled={isSaving || !areaPixels}>
-            {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-            Use image
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SectionCard({ title, description, children }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base font-semibold">{title}</CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent className="space-y-4">{children}</CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 // The one product form used by Add product and Edit product, so both pages
 // look and behave the same. Validates, crops images and tracks unsaved
-// changes; the page does the upload and the API call in onSubmit, which
-// gets the values plus setStatus("uploading" | "saving") and returns true
-// once the product is saved.
+// changes; the page does the upload and the API call in onSubmit, which gets
+// the values plus { setStatus("uploading" | "saving"), onUploadProgress(done,
+// total) } and returns true once the product is saved.
 export default function ProductForm({
   mode = "add",
   initialValues,
@@ -313,10 +354,12 @@ export default function ProductForm({
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState(null); // null | "uploading" | "saving"
+  const [uploadProgress, setUploadProgress] = useState(null); // { done, total }
   const [submitAttempt, setSubmitAttempt] = useState(0);
   const [cropSource, setCropSource] = useState(null);
   const [cropSlot, setCropSlot] = useState(null);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+  const [bulkStock, setBulkStock] = useState("");
 
   const [categories, setCategories] = useState([]);
   const [categoriesStatus, setCategoriesStatus] = useState("loading");
@@ -377,6 +420,8 @@ export default function ProductForm({
       label:
         category.is_active === false ? `${category.name} (unlisted)` : category.name,
     }));
+  const selectedCategory = categories.find((category) => category._id === values.category);
+  const homeSection = homeSectionFor(selectedCategory?.name);
 
   const clearErrors = (...keys) =>
     setErrors((prev) => {
@@ -410,24 +455,42 @@ export default function ProductForm({
     clearErrors(`sizes.${size}`, "sizes");
   };
 
+  const applyBulkStock = () => {
+    const stock = bulkStock.trim();
+    if (!/^\d+$/.test(stock)) return;
+    setValues((prev) => ({
+      ...prev,
+      sizes: Object.fromEntries(SIZES.map((size) => [size, stock])),
+    }));
+    clearErrors("sizes", ...SIZES.map((size) => `sizes.${size}`));
+  };
+
   const pickImage = (index) => {
     pickSlotRef.current = index;
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (event) => {
-    const file = event.target.files?.[0];
-    // Clear the input so picking the same file again still opens the cropper.
-    event.target.value = "";
-    if (!file) return;
+  const openCropper = (file, index) => {
     const fileError = imageFileError(file);
     if (fileError) {
       setErrors((prev) => ({ ...prev, images: fileError }));
       return;
     }
     clearErrors("images");
-    setCropSlot(pickSlotRef.current);
+    setCropSlot(index);
     setCropSource(URL.createObjectURL(file));
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    // Clear the input so picking the same file again still opens the cropper.
+    event.target.value = "";
+    if (file) openCropper(file, pickSlotRef.current);
+  };
+
+  const handleDropFile = (index) => (event) => {
+    const file = droppedImageFile(event);
+    if (file) openCropper(file, index);
   };
 
   const closeCropper = () => {
@@ -452,11 +515,21 @@ export default function ProductForm({
     }
   };
 
-  const removeImage = (index) =>
+  const updateImages = (change) =>
     setValues((prev) => {
       const images = [...prev.images];
-      images[index] = null;
+      change(images);
       return { ...prev, images };
+    });
+
+  const removeImage = (index) =>
+    updateImages((images) => {
+      images[index] = null;
+    });
+
+  const makeCover = (index) =>
+    updateImages((images) => {
+      [images[0], images[index]] = [images[index], images[0]];
     });
 
   const handleSubmit = async (event) => {
@@ -467,17 +540,22 @@ export default function ProductForm({
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
       setSubmitAttempt((count) => count + 1);
+      toast.error("Some details are missing. Check the highlighted fields.");
       return;
     }
 
     submittingRef.current = true;
     setStatus("uploading");
     try {
-      const saved = await onSubmit(values, { setStatus });
+      const saved = await onSubmit(values, {
+        setStatus,
+        onUploadProgress: (done, total) => setUploadProgress({ done, total }),
+      });
       if (saved) savedRef.current = true;
     } finally {
       submittingRef.current = false;
       setStatus(null);
+      setUploadProgress(null);
     }
   };
 
@@ -490,30 +568,36 @@ export default function ProductForm({
     (sum, size) => sum + (Number(values.sizes[size]) || 0),
     0
   );
-  const firstEmptySlot = values.images.findIndex((image) => !image);
+  const sizesInStock = SIZES.filter((size) => Number(values.sizes[size]) > 0).length;
+  const imageCount = countImages(values.images);
+  const firstMissingSlot = values.images.findIndex((image) => !image);
+  const discount = discountOf(values.price, values.offerPrice);
 
   const submitText =
     status === "uploading"
-      ? "Uploading images…"
+      ? uploadProgress?.total
+        ? `Uploading photos ${uploadProgress.done}/${uploadProgress.total}…`
+        : "Uploading photos…"
       : status === "saving"
         ? "Saving…"
         : submitLabel;
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <SectionCard
-            title="Details"
+            icon={FileText}
+            title="Basic information"
             description="The name and description customers see on the product page."
           >
-            <FormField id="product-name" label="Name" required error={errors.name}>
+            <FormField id="product-name" label="Product name" required error={errors.name}>
               <Input
                 name="name"
                 value={values.name}
                 onChange={handleInput}
                 onBlur={() => validateOnBlur("name")}
-                placeholder="e.g. Polo T-Shirt"
+                placeholder="e.g. Classic White Poplin Shirt"
                 autoComplete="off"
               />
             </FormField>
@@ -522,6 +606,7 @@ export default function ProductForm({
                 id="product-description"
                 label="Description"
                 required
+                hint="2–3 short sentences: how the fabric feels, the fit, and how to wear it."
                 error={errors.description}
               >
                 <Textarea
@@ -529,7 +614,7 @@ export default function ProductForm({
                   value={values.description}
                   onChange={handleInput}
                   onBlur={() => validateOnBlur("description")}
-                  placeholder="Material, fit and care details."
+                  placeholder="A crisp white shirt in 100% cotton poplin…"
                   rows={5}
                   maxLength={DESCRIPTION_MAX}
                 />
@@ -538,21 +623,65 @@ export default function ProductForm({
                 {values.description.length}/{DESCRIPTION_MAX}
               </p>
             </div>
+            <div className="space-y-1">
+              <FormField
+                id="product-care"
+                label="Care instructions"
+                hint="Optional. Shown on the product page."
+                error={errors.care}
+              >
+                <Input
+                  name="care"
+                  value={values.care}
+                  onChange={handleInput}
+                  onBlur={() => validateOnBlur("care")}
+                  placeholder="e.g. Machine wash cold. Iron on medium."
+                  maxLength={CARE_MAX}
+                  autoComplete="off"
+                />
+              </FormField>
+              {!values.care.trim() && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-sm"
+                  onClick={() => setField("care", STANDARD_CARE)}
+                >
+                  Use standard shirt care
+                </Button>
+              )}
+            </div>
           </SectionCard>
 
           <SectionCard
-            title="Images"
-            description="JPG, PNG or WebP, up to 10 MB. Shown at 2:3; the main image is shown first."
+            icon={Images}
+            title="Photos"
+            description={`${IMAGES_REQUIRED} to ${IMAGE_SLOTS} photos, cropped to 2:3 portrait. The cover is shown in the shop and on the home page.`}
+            aside={
+              <span
+                className={cn(
+                  "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums",
+                  imageCount >= IMAGES_REQUIRED
+                    ? "bg-success/10 text-success"
+                    : "bg-muted text-muted-foreground"
+                )}
+                aria-live="polite"
+              >
+                {imageCount}/{IMAGE_SLOTS} added
+              </span>
+            }
           >
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {Array.from({ length: IMAGE_SLOTS }, (_, index) => (
-                <ImageSlot
+                <PhotoSlot
                   key={index}
                   index={index}
                   image={values.images[index]}
-                  invalid={Boolean(errors.images) && index === firstEmptySlot}
+                  invalid={Boolean(errors.images) && index === firstMissingSlot}
                   onPick={() => pickImage(index)}
                   onRemove={() => removeImage(index)}
+                  onMakeCover={() => makeCover(index)}
+                  onDropFile={handleDropFile(index)}
                 />
               ))}
             </div>
@@ -566,12 +695,118 @@ export default function ProductForm({
               aria-hidden="true"
             />
             <FieldError>{errors.images}</FieldError>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {PHOTO_TIPS.map((tip, index) => (
+                <li key={tip}>
+                  <span className="font-medium text-foreground">{index + 1}.</span> {tip}
+                </li>
+              ))}
+            </ul>
           </SectionCard>
 
           <SectionCard
-            title="Inventory"
-            description="Stock for each size. Leave a size empty if you don't sell it."
+            icon={Shirt}
+            title="Shirt details"
+            description="Shown on the product page. Customers filter the shop by these."
           >
+            <div className="grid gap-5 sm:grid-cols-2">
+              <FormField id="product-fabric" label="Fabric" required error={errors.fabric}>
+                <SelectField
+                  value={values.fabric}
+                  onValueChange={(value) => setField("fabric", value)}
+                  placeholder="Choose a fabric"
+                  options={FABRIC_OPTIONS}
+                />
+              </FormField>
+              <ChoiceChips
+                id="product-pattern"
+                label="Pattern"
+                required
+                options={PATTERN_OPTIONS}
+                value={values.pattern}
+                onChange={(value) => setField("pattern", value)}
+                error={errors.pattern}
+              />
+            </div>
+            <ChoiceChips
+              id="product-color"
+              label="Colour"
+              required
+              variant="swatch"
+              hint="The main colour. Use Multicolour for prints with no main colour."
+              options={COLOR_OPTIONS}
+              value={values.color}
+              onChange={(value) => setField("color", value)}
+              error={errors.color}
+            />
+            <ChoiceChips
+              id="product-collar"
+              label="Collar"
+              required
+              options={COLLAR_OPTIONS}
+              value={values.collar}
+              onChange={(value) => setField("collar", value)}
+              error={errors.collar}
+            />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <ChoiceChips
+                id="product-fit"
+                label="Fit"
+                required
+                options={FIT_OPTIONS}
+                value={values.fit}
+                onChange={(value) => setField("fit", value)}
+                error={errors.fit}
+              />
+              <ChoiceChips
+                id="product-sleeve"
+                label="Sleeve"
+                required
+                options={SLEEVE_OPTIONS}
+                value={values.sleeve}
+                onChange={(value) => setField("sleeve", value)}
+                error={errors.sleeve}
+              />
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            icon={Ruler}
+            title="Sizes and stock"
+            description="Units in stock for each size. Leave a size empty if you don't sell it."
+          >
+            <div className="flex flex-wrap items-end gap-2 rounded-md bg-muted/50 p-3">
+              <div className="space-y-1.5">
+                <label htmlFor="product-bulk-stock" className="text-sm font-medium">
+                  Same stock for every size
+                </label>
+                <Input
+                  id="product-bulk-stock"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  placeholder="e.g. 10"
+                  value={bulkStock}
+                  onChange={(event) => setBulkStock(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      applyBulkStock();
+                    }
+                  }}
+                  className="w-32 bg-background tabular-nums"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={applyBulkStock}
+                disabled={!/^\d+$/.test(bulkStock.trim())}
+              >
+                Apply to all sizes
+              </Button>
+            </div>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {SIZES.map((size) => (
                 <FormField
@@ -594,34 +829,38 @@ export default function ProductForm({
                 </FormField>
               ))}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <FieldError>{errors.sizes}</FieldError>
               <p className="ml-auto text-sm text-muted-foreground">
-                Total stock{" "}
                 <span className="font-medium tabular-nums text-foreground">
                   {formatNumber(totalStock)}
-                </span>
+                </span>{" "}
+                units · {sizesInStock} of {SIZES.length} sizes in stock
               </p>
             </div>
           </SectionCard>
         </div>
 
-        <div className="space-y-6">
-          <SectionCard title="Pricing" description="Amounts in rupees.">
-            <FormField id="product-price" label="Price" required error={errors.price}>
+        <div className="space-y-6 lg:sticky lg:top-20">
+          <SectionCard icon={Eye} title="Shop preview" description="How this shirt looks in the shop.">
+            <ShopPreview values={values} categoryName={selectedCategory?.name} />
+          </SectionCard>
+
+          <SectionCard icon={IndianRupee} title="Pricing" description="Amounts in rupees.">
+            <FormField id="product-price" label="MRP" required error={errors.price}>
               <MoneyInput
                 name="price"
                 value={values.price}
                 onChange={handleInput}
                 onBlur={() => validateOnBlur("price")}
-                placeholder="1399"
+                placeholder="1799"
               />
             </FormField>
             <FormField
               id="product-offer-price"
-              label="Offer price"
+              label="Selling price"
               required
-              hint="Must not be more than the price. Customers pay this price."
+              hint="What customers pay. Same as the MRP for no discount."
               error={errors.offerPrice}
             >
               <MoneyInput
@@ -629,22 +868,27 @@ export default function ProductForm({
                 value={values.offerPrice}
                 onChange={handleInput}
                 onBlur={() => validateOnBlur("offerPrice")}
-                placeholder="999"
+                placeholder="1299"
               />
             </FormField>
+            <p className="rounded-md bg-muted/50 px-3 py-2 text-sm" aria-live="polite">
+              {discount ? (
+                <>
+                  <span className="font-semibold text-success">{discount.percent}% off</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · customer saves {formatCurrency(discount.saving)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">No discount</span>
+              )}
+            </p>
           </SectionCard>
 
-          <SectionCard
-            title="Organization"
-            description="Where the product appears and how it's filtered."
-          >
+          <SectionCard icon={Layers} title="Category" description="The collection this shirt belongs to.">
             <div className="space-y-2">
-              <FormField
-                id="product-category"
-                label="Category"
-                required
-                error={errors.category}
-              >
+              <FormField id="product-category" label="Category" required error={errors.category}>
                 <SelectField
                   value={values.category}
                   onValueChange={(value) => setField("category", value)}
@@ -678,31 +922,30 @@ export default function ProductForm({
                   No listed categories. Add or list one on the Categories page first.
                 </p>
               )}
+              {homeSection && (
+                <p className="rounded-md bg-info/10 px-3 py-2 text-sm text-info">
+                  Also shown on the home page under {homeSection} (the first 4 shirts
+                  added to this category).
+                </p>
+              )}
             </div>
-            <FormField id="product-fit" label="Fit" required error={errors.fit}>
-              <SelectField
-                value={values.fit}
-                onValueChange={(value) => setField("fit", value)}
-                placeholder="Choose a fit"
-                options={FIT_OPTIONS}
-              />
-            </FormField>
-            <FormField id="product-sleeve" label="Sleeve" required error={errors.sleeve}>
-              <SelectField
-                value={values.sleeve}
-                onValueChange={(value) => setField("sleeve", value)}
-                placeholder="Choose a sleeve type"
-                options={SLEEVE_OPTIONS}
-              />
-            </FormField>
           </SectionCard>
         </div>
       </div>
 
-      <Card>
+      <Card className="sticky bottom-4 z-20 shadow-lg">
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            Fields marked <span className="text-destructive">*</span> are required.
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+            {isDirty ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-warning" aria-hidden="true" />
+                Unsaved changes
+              </>
+            ) : (
+              <>
+                Fields marked <span className="text-destructive">*</span> are required.
+              </>
+            )}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button
@@ -713,7 +956,7 @@ export default function ProductForm({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting} className="min-w-[9rem]">
               {isSubmitting && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
               )}
@@ -723,7 +966,14 @@ export default function ProductForm({
         </CardContent>
       </Card>
 
-      <CropDialog source={cropSource} onCancel={closeCropper} onConfirm={applyCrop} />
+      <ImageCropDialog
+        source={cropSource}
+        aspect={CROP_ASPECT}
+        title={cropSlot === 0 ? "Crop cover photo" : "Crop photo"}
+        description="Drag to position the shirt. Product photos are shown at 2:3."
+        onCancel={closeCropper}
+        onConfirm={applyCrop}
+      />
 
       <ConfirmDialog
         open={isDiscardOpen}

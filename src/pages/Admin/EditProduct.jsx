@@ -51,11 +51,11 @@ export default function EditProduct() {
 
   // Uploads only newly cropped images, then saves. Returns true once saved,
   // so the form stops warning about unsaved changes.
-  const handleSubmit = async (values, { setStatus: setFormStatus }) => {
+  const handleSubmit = async (values, { setStatus: setFormStatus, onUploadProgress }) => {
     setFormStatus("uploading");
     let images;
     try {
-      images = await uploadProductImages(values.images);
+      images = await uploadProductImages(values.images, onUploadProgress);
     } catch (error) {
       console.error("Error uploading image:", error);
       toast.error("An image failed to upload. Please try again.");

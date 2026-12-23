@@ -8,6 +8,7 @@ const AddCategory = lazy(() => import("../pages/Admin/AddCategory"));
 const AddProduct = lazy(() => import("../pages/Admin/AddProduct"));
 const Product = lazy(() => import("../pages/Admin/Product"));
 const EditCategory = lazy(() => import("../pages/Admin/EditCategory"));
+const NewCategory = lazy(() => import("../pages/Admin/NewCategory"));
 const UserList = lazy(() => import("@/pages/Admin/UserList"));
 const EditProduct = lazy(() => import("@/pages/Admin/EditProduct"));
 const OrderManagement = lazy(() => import("@/pages/Admin/OrderManagement"));
@@ -34,6 +35,7 @@ const AdminRoute = () => {
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="/dashboard" element={<AdminDashboard />} />
           <Route path="/categories" element={<AddCategory />} />
+          <Route path="/categories/add" element={<NewCategory />} />
           <Route
             path="/categories/edit/:categoryId"
             element={<EditCategory />}

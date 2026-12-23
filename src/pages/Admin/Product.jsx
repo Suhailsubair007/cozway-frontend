@@ -26,6 +26,12 @@ import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
 import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
 import IconButton from "@/ReuseComponets/Admin/common/IconButton";
 import ImageWithFallback from "@/ReuseComponets/Admin/common/ImageWithFallback";
+import {
+  COLOR_OPTIONS,
+  FABRIC_OPTIONS,
+  colorSwatch,
+  optionLabel,
+} from "@/utils/productOptions";
 import { formatCurrency, formatNumber } from "@/utils/format";
 
 const PAGE_SIZE = 10;
@@ -39,6 +45,9 @@ const toRow = (product) => ({
   id: product._id,
   name: product.name,
   category: product.category,
+  fabric: product.fabric ? optionLabel(FABRIC_OPTIONS, product.fabric) : null,
+  swatch: colorSwatch(product.color),
+  color: product.color ? optionLabel(COLOR_OPTIONS, product.color) : null,
   price: Number(product.price) || 0,
   offerPrice: Number(product.offerPrice) || 0,
   totalStock: Number(product.totalStock) || 0,
@@ -211,8 +220,20 @@ export default function Products() {
                         <p className="line-clamp-1 font-medium" title={product.name}>
                           {product.name}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          {product.category || "Uncategorized"}
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          {product.swatch && (
+                            <span
+                              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border"
+                              style={{ background: product.swatch }}
+                              title={product.color}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="line-clamp-1">
+                            {[product.category || "Uncategorized", product.fabric]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </p>
                       </div>
                     </div>

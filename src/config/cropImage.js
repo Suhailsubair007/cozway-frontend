@@ -11,8 +11,13 @@ const createImage = (url) =>
 
 // Cuts the crop area (in pixels, from react-easy-crop's onCropComplete) out of
 // the image and resolves with it as a JPEG Blob. Rejects instead of resolving
-// with nothing, so callers can tell the admin the crop failed.
-export const getCroppedImg = async (imageSrc, crop) => {
+// with nothing, so callers can tell the admin the crop failed. The longer side
+// is scaled down to `maxEdge` so phone photos upload quickly.
+export const getCroppedImg = async (
+  imageSrc,
+  crop,
+  { maxEdge = 2000, quality = 0.9 } = {}
+) => {
   if (!crop || !(crop.width > 0) || !(crop.height > 0)) {
     throw new Error("No crop area selected");
   }
@@ -24,8 +29,10 @@ export const getCroppedImg = async (imageSrc, crop) => {
     throw new Error("Canvas is not supported");
   }
 
-  canvas.width = crop.width;
-  canvas.height = crop.height;
+  const scale = Math.min(1, maxEdge / Math.max(crop.width, crop.height));
+  canvas.width = Math.round(crop.width * scale);
+  canvas.height = Math.round(crop.height * scale);
+  ctx.imageSmoothingQuality = "high";
 
   ctx.drawImage(
     image,
@@ -35,8 +42,8 @@ export const getCroppedImg = async (imageSrc, crop) => {
     crop.height,
     0,
     0,
-    crop.width,
-    crop.height
+    canvas.width,
+    canvas.height
   );
 
   return new Promise((resolve, reject) => {
@@ -46,6 +53,6 @@ export const getCroppedImg = async (imageSrc, crop) => {
       } else {
         reject(new Error("Could not create the cropped image"));
       }
-    }, "image/jpeg");
+    }, "image/jpeg", quality);
   });
 };

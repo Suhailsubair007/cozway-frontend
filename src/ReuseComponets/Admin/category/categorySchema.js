@@ -1,13 +1,15 @@
 import * as Yup from "yup";
+import { CATEGORY_LIMITS } from "@/utils/productOptions";
 
 // The backend has no character rules for names; these keep names readable
-// while allowing real ones like "T-Shirts", "Men's Wear" or "Summer Sale 2025".
+// while allowing real ones like "Party Wear", "Men's Linen" or "Summer 2027".
 export const NAME_PATTERN = /^[\p{L}\p{N}\s'’&,.()/%-]+$/u;
 export const NAME_HINT = "Use letters, numbers, spaces and - ' & , . ( ) / % only";
 
-export const CATEGORY_NAME_MAX = 50;
-export const CATEGORY_DESCRIPTION_MAX = 500;
+export const CATEGORY_NAME_MAX = CATEGORY_LIMITS.nameMax;
+export const CATEGORY_DESCRIPTION_MAX = CATEGORY_LIMITS.descriptionMax;
 
+// image: null, an uploaded URL, or a cropped Blob waiting to be uploaded.
 export const categorySchema = Yup.object().shape({
   name: Yup.string()
     .trim()
@@ -22,6 +24,15 @@ export const categorySchema = Yup.object().shape({
       CATEGORY_DESCRIPTION_MAX,
       `Use ${CATEGORY_DESCRIPTION_MAX} characters or fewer`
     ),
+  image: Yup.mixed().nullable(),
+});
+
+export const EMPTY_CATEGORY = { name: "", description: "", image: null };
+
+export const categoryToFormValues = (category) => ({
+  name: category?.name ?? "",
+  description: category?.description ?? "",
+  image: category?.image || null,
 });
 
 // Server message from an axios error, or the fallback.

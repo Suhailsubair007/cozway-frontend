@@ -5,6 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight, Home } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  COLLAR_OPTIONS,
+  COLOR_OPTIONS,
+  FABRIC_OPTIONS,
+  colorSwatch,
+  optionLabel,
+} from "@/utils/productOptions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -253,6 +260,22 @@ const ProductDetail = () => {
     offer,
   } = productData;
 
+  // Shirt details for the Specifications list; older products may not have
+  // colour, fabric, pattern or collar yet, so empty ones are left out.
+  const specifications = [
+    { label: "Category", value: category?.name },
+    { label: "Fabric", value: productData.fabric && optionLabel(FABRIC_OPTIONS, productData.fabric) },
+    {
+      label: "Colour",
+      value: productData.color && optionLabel(COLOR_OPTIONS, productData.color),
+      swatch: colorSwatch(productData.color),
+    },
+    { label: "Pattern", value: productData.pattern },
+    { label: "Collar", value: productData.collar && optionLabel(COLLAR_OPTIONS, productData.collar) },
+    { label: "Fit", value: productData.fit },
+    { label: "Sleeve", value: productData.sleeve },
+  ].filter((item) => item.value);
+
   const dummyCoupons = [
     { code: "SUMMER10", discount: "10% off" },
     { code: "FREESHIP", discount: "Free Shipping" },
@@ -421,19 +444,41 @@ const ProductDetail = () => {
           </TabsList>
           <TabsContent value="details">
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-2xl font-semibold mb-4">Description</h3>
-                <p className="text-gray-700 mb-6">{description}</p>
+              <CardContent className="space-y-8 p-6">
+                <section>
+                  <h3 className="mb-3 text-2xl font-semibold">Description</h3>
+                  <p className="text-gray-700">{description}</p>
+                </section>
 
-                <h3 className="text-xl font-semibold mb-2">Category</h3>
-                <p className="text-gray-700 mb-4">{category.name}</p>
+                <section>
+                  <h3 className="mb-4 text-xl font-semibold">Specifications</h3>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+                    {specifications.map(({ label, value, swatch }) => (
+                      <div key={label} className="border-b pb-3">
+                        <dt className="text-xs uppercase tracking-wide text-gray-500">
+                          {label}
+                        </dt>
+                        <dd className="mt-1 flex items-center gap-2 font-medium text-gray-900">
+                          {swatch && (
+                            <span
+                              className="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"
+                              style={{ background: swatch }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
 
-                <h3 className="text-xl font-semibold mb-2">Specifications</h3>
-                <ul className="list-disc list-inside text-gray-700">
-                  <li>Sleeve: {productData.sleeve}</li>
-                  <li>Fit: {productData.fit}</li>
-                  <li>Total Stock: {productData.totalStock}</li>
-                </ul>
+                {productData.care && (
+                  <section>
+                    <h3 className="mb-2 text-xl font-semibold">Care</h3>
+                    <p className="text-gray-700">{productData.care}</p>
+                  </section>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

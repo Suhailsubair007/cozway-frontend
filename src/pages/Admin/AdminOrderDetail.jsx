@@ -108,9 +108,20 @@ export default function Component() {
     returned: [],
   };
 
+  // A failed payment means the order mustn't ship, but its stock is still
+  // held, so the only change allowed is cancelling (the backend enforces this).
+  const isPaymentFailed = orderData.payment_status === "Failed";
+
   const isStatusDisabled = (currentStatus, status) =>
     status !== currentStatus &&
-    !(allowedNextStatuses[currentStatus] || []).includes(status);
+    (!(allowedNextStatuses[currentStatus] || []).includes(status) ||
+      (isPaymentFailed && status !== "cancelled"));
+
+  const paymentBadgeVariant = {
+    Paid: "default",
+    Failed: "destructive",
+    Refunded: "secondary",
+  };
 
   return (
     <div className="container mx-auto py-10 px-4 sm:px-6 lg:px-8 min-h-screen">
@@ -137,8 +148,11 @@ export default function Component() {
       {/* Header */}
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-bold text-foreground">Order Details</h1>
-        <Badge variant="outline" className="text-lg px-3 py-1">
-          {orderData.order_status}
+        <Badge
+          variant={paymentBadgeVariant[orderData.payment_status] || "outline"}
+          className="text-lg px-3 py-1"
+        >
+          Payment {orderData.payment_status}
         </Badge>
       </div>
 
@@ -216,6 +230,12 @@ export default function Component() {
       </div>
 
       <h2 className="text-2xl font-semibold mb-4">Order Items</h2>
+      {isPaymentFailed && (
+        <p className="text-sm text-red-500 mb-4">
+          The payment for this order failed. Items can only be cancelled, which
+          puts them back in stock.
+        </p>
+      )}
       <ScrollArea className="h-[400px] bg-transparent rounded-md border p-4">
         <div className="space-y-6">
           {orderData.order_items.map((item, index) => (
@@ -236,7 +256,7 @@ export default function Component() {
                   Quantity: {item.quantity} x ₹{item.price.toFixed(2)}
                 </p>
                 <Badge variant="secondary" className="mt-2">
-                  {item.product.category.name}
+                  {item.product.category?.name}
                 </Badge>
                 <div className="flex items-center gap-2 mt-2">
                   <p className="text-sm text-muted-foreground">Status:</p>
@@ -248,15 +268,15 @@ export default function Component() {
                     disabled={updatingStatus[item._id]}
                   >
                     <SelectTrigger className="w-[180px]">
-                      <SelectValue placeholder="Select stFatus" />
-                    </SelectTrigger> 
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
                     <SelectContent>
 
                       {orderStatuses.map((status) => (
                         <SelectItem
                           key={status}
                           value={status}
-                          disabled={orderData?.payment_status === 'Failed' || isStatusDisabled(item.order_status, status)}
+                          disabled={isStatusDisabled(item.order_status, status)}
                         >
                           {status.charAt(0).toUpperCase() + status.slice(1)}
                         </SelectItem>

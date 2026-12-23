@@ -1,9 +1,7 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Switch } from "@/components/ui/switch";
 import axiosInstance from "@/config/axiosConfig";
 import { toast } from "sonner";
-import { logoutUser } from "../../redux/UserSlice";
-import { useDispatch } from "react-redux";
 import { Home, ChevronRight } from "lucide-react";
 import {
   Table,
@@ -37,7 +35,6 @@ import { Users, UserX, UserCheck } from "lucide-react";
 
 export default function Component() {
   const [users, setUsers] = useState([]);
-  const dispatch = useDispatch();
 
   useEffect(() => {
     const fetchCustomers = async () => {
@@ -67,8 +64,6 @@ export default function Component() {
         )
       );
 
-      dispatch(logoutUser());
-      localStorage.removeItem("userInfo");
       toast.success(
         `User ${updatedStatus ? "blocked" : "unblocked"} successfully.`
       );
@@ -95,7 +90,7 @@ export default function Component() {
             <ChevronRight className="h-4 w-4" />
           </BreadcrumbSeparator>
           <BreadcrumbItem>
-            <BreadcrumbPage>Offer Management</BreadcrumbPage>
+            <BreadcrumbPage>Customers</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>

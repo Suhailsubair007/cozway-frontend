@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ReturnRequestModal } from "@/ReuseComponets/Admin/ReturnRequestModal";
 import {
@@ -58,23 +58,24 @@ export default function OrderManagement() {
   };
 
   const handlePageChange = (newPage) => {
+    // Previous on the first page / Next on the last page do nothing.
+    if (newPage < 1 || newPage > totalPages) return;
     setCurrentPage(newPage);
   };
 
+  // A return request the admin can answer: only delivered items can be
+  // returned (the backend refuses the rest).
+  const isOpenReturnRequest = (item) =>
+    item.order_status === "delivered" &&
+    item.return_request.is_requested &&
+    !item.return_request.is_response_send;
+
   const hasReturnRequest = (order) => {
-    return order.order_items.some(
-      (item) =>
-        item.return_request.is_requested &&
-        !item.return_request.is_response_send
-    );
+    return order.order_items.some(isOpenReturnRequest);
   };
 
   const handleReturnRequestClick = (order) => {
-    const returnRequestItem = order.order_items.find(
-      (item) =>
-        item.return_request.is_requested &&
-        !item.return_request.is_response_send
-    );
+    const returnRequestItem = order.order_items.find(isOpenReturnRequest);
     if (returnRequestItem) {
       setSelectedReturnRequest(returnRequestItem.return_request);
       setSelectedOrderId(order._id);
@@ -138,9 +139,7 @@ export default function OrderManagement() {
           <span className="ml-1">Dashboard</span>
         </a>
         <ChevronRight className="h-4 w-4" />
-        <a href="/profile" className="hover:text-gray-900">
-          My orders
-        </a>
+        <span className="text-gray-900 font-medium">Orders</span>
       </nav>
       <h1 className="text-2xl font-bold mb-6">Orders Management</h1>
 
@@ -167,9 +166,11 @@ export default function OrderManagement() {
                 </TableCell>
                 <TableCell>
                   <div>
-                    <div className="font-medium">{order.userId.name}</div>
+                    <div className="font-medium">
+                      {order.userId?.name ?? "Deleted customer"}
+                    </div>
                     <div className="text-sm text-muted-foreground truncate">
-                      {order.userId.email}
+                      {order.userId?.email}
                     </div>
                   </div>
                 </TableCell>
@@ -219,7 +220,10 @@ export default function OrderManagement() {
           <PaginationItem>
             <PaginationPrevious
               onClick={() => handlePageChange(currentPage - 1)}
-              disabled={currentPage === 1}
+              aria-disabled={currentPage <= 1}
+              className={
+                currentPage <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"
+              }
             />
           </PaginationItem>
           {[...Array(totalPages)].map((_, index) => (
@@ -227,6 +231,7 @@ export default function OrderManagement() {
               <PaginationLink
                 onClick={() => handlePageChange(index + 1)}
                 isActive={currentPage === index + 1}
+                className="cursor-pointer"
               >
                 {index + 1}
               </PaginationLink>
@@ -235,7 +240,12 @@ export default function OrderManagement() {
           <PaginationItem>
             <PaginationNext
               onClick={() => handlePageChange(currentPage + 1)}
-              disabled={currentPage === totalPages}
+              aria-disabled={currentPage >= totalPages}
+              className={
+                currentPage >= totalPages
+                  ? "pointer-events-none opacity-50"
+                  : "cursor-pointer"
+              }
             />
           </PaginationItem>
         </PaginationContent>

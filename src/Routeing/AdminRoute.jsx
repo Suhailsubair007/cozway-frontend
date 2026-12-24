@@ -13,6 +13,8 @@ const UserList = lazy(() => import("@/pages/Admin/UserList"));
 const EditProduct = lazy(() => import("@/pages/Admin/EditProduct"));
 const OrderManagement = lazy(() => import("@/pages/Admin/OrderManagement"));
 const AdminOrderDetail = lazy(() => import("@/pages/Admin/AdminOrderDetail"));
+const Payments = lazy(() => import("@/pages/Admin/Payments"));
+const PaymentDetail = lazy(() => import("@/pages/Admin/PaymentDetail"));
 const Coupon = lazy(() => import("@/pages/Admin/Coupon"));
 const Offer = lazy(() => import("@/pages/Admin/Offer"));
 const SalesReport = lazy(() => import("@/pages/Admin/SalesReport"));
@@ -47,6 +49,8 @@ const AdminRoute = () => {
           <Route path="/orders" element={<OrderManagement />} />
           <Route path="/orders/:id" element={<AdminOrderDetail />} />
           <Route path="/new/:id" element={<LegacyOrderRedirect />} />
+          <Route path="/payments" element={<Payments />} />
+          <Route path="/payments/:id" element={<PaymentDetail />} />
           <Route path="/coupons" element={<Coupon />} />
           <Route path="/offer" element={<Offer />} />
           <Route path="/report" element={<SalesReport />} />

@@ -23,6 +23,11 @@ import ConfirmDialog from "@/ReuseComponets/Admin/common/ConfirmDialog";
 import StatusBadge from "@/ReuseComponets/Admin/common/StatusBadge";
 import ImageWithFallback from "@/ReuseComponets/Admin/common/ImageWithFallback";
 import { formatCurrency, formatDateTime, formatLabel } from "@/utils/format";
+import {
+  CopyValue,
+  PaymentStatusBadge,
+  methodLabel,
+} from "@/ReuseComponets/Admin/payments/paymentDisplay";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 
@@ -179,6 +184,8 @@ export default function AdminOrderDetail() {
   const { id } = useParams();
   const location = useLocation();
   const [order, setOrder] = useState(null);
+  // RazorPay orders: our record of the Razorpay payment (Payments page).
+  const [payment, setPayment] = useState(null);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | notfound | error
   const [updatingItemId, setUpdatingItemId] = useState(null);
   const [pendingChange, setPendingChange] = useState(null); // { item, newStatus }
@@ -201,6 +208,7 @@ export default function AdminOrderDetail() {
           return;
         }
         setOrder(data);
+        setPayment(response.data.payment ?? null);
         setLoadState("ready");
       } catch (error) {
         console.error("Error fetching order:", error);
@@ -389,6 +397,36 @@ export default function AdminOrderDetail() {
           <SectionCard title="Payment" contentClassName="space-y-2 text-sm">
             <p className="font-medium text-foreground">{order.payment_method}</p>
             <StatusBadge status={order.payment_status} />
+            {payment && (
+              <div className="space-y-1.5 border-t pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Razorpay</span>
+                  <PaymentStatusBadge status={payment.status} />
+                </div>
+                {payment.method && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">Method</span>
+                    <span>{methodLabel(payment.method)}</span>
+                  </div>
+                )}
+                {payment.paid_at && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">Paid</span>
+                    <span>{formatDateTime(payment.paid_at)}</span>
+                  </div>
+                )}
+                <CopyValue
+                  value={payment.razorpay_payment_id || payment.razorpay_order_id}
+                  label="Razorpay ID"
+                />
+                <Link
+                  to={`/admin/payments/${payment._id}`}
+                  className="block text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  View payment details
+                </Link>
+              </div>
+            )}
             {order.coupon && (
               <p className="text-muted-foreground">
                 Coupon <span className="font-mono text-xs text-foreground">{order.coupon}</span>

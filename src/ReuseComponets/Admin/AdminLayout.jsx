@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   ChevronsUpDown,
   CirclePercent,
+  CreditCard,
   ExternalLink,
   FileText,
   ImageIcon,
@@ -66,6 +67,7 @@ const NAV_GROUPS = [
     label: "Sales",
     items: [
       { to: "/admin/orders", icon: ShoppingCart, label: "Orders" },
+      { to: "/admin/payments", icon: CreditCard, label: "Payments" },
       { to: "/admin/customers", icon: Users, label: "Customers" },
     ],
   },

@@ -3,16 +3,13 @@ import { notify } from "@/lib/notify";
 import { logoutAdmin } from "@/redux/AdminSlice";
 import { logoutUser } from "@/redux/UserSlice";
 
+// Login is kept in httpOnly cookies the API sets; withCredentials sends them.
+// No token is ever readable or stored by this code.
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_BASE_URL,
   withCredentials: true,
   timeout: 10000,
 });
-
-// Admin endpoints whose 401/403 does not mean "session expired": a failed
-// login is a 401 for wrong credentials, and logout cleans up by itself.
-const ADMIN_AUTH_PATHS = ["/admin/login", "/admin/logout"];
-const SESSION_EXPIRED_NOTICE_ID = "admin-session-expired";
 
 // Path of a request relative to the API base URL, without query string or
 // trailing slash, e.g. "/admin/orders" for "/admin/orders?page=1".
@@ -33,89 +30,131 @@ export const getApiPath = (config = {}) => {
 export const isAdminApiPath = (path) =>
   typeof path === "string" && /^\/admin(\/|$)/i.test(path);
 
-// True when an admin API call failed because the admin session is gone
-// (adminAuth answers 401 without a valid admin token, 403 for a bad refresh token).
-export const isAdminSessionError = (error) => {
-  const status = error?.response?.status;
-  if (status !== 401 && status !== 403) return false;
-
-  const path = getApiPath(error.config);
-  return (
-    isAdminApiPath(path) && !ADMIN_AUTH_PATHS.includes(path.toLowerCase())
-  );
+// The two kinds of login. The API keeps them apart: each has its own cookies
+// and its own refresh endpoint.
+const authRoles = {
+  user: {
+    refreshPath: "/users/auth/refresh",
+    // A 401 from these is about the credentials sent (or the session
+    // endpoints themselves), never a reason to refresh or log out.
+    authPaths: [
+      "/users/login",
+      "/users/signup",
+      "/users/logout",
+      "/users/auth/refresh",
+      "/users/auth/logout",
+      "/users/auth/google-login",
+      "/users/auth/google-signup",
+    ],
+    selectInfo: (state) => state.user.userInfo,
+    logout: logoutUser,
+    noticeId: "user-session-ended",
+  },
+  admin: {
+    refreshPath: "/admin/auth/refresh",
+    authPaths: [
+      "/admin/login",
+      "/admin/logout",
+      "/admin/auth/refresh",
+      "/admin/auth/logout",
+    ],
+    selectInfo: (state) => state.admin.adminInfo,
+    logout: logoutAdmin,
+    noticeId: "admin-session-expired",
+  },
 };
 
-// Logs the admin out on the client when the server says the admin session is
-// gone. Customer (/users/*) requests are passed through untouched.
-export const setupAdminSessionHandling = (store) => {
-  axiosInstance.interceptors.request.use((config) => {
-    // Remember which admin session sent the request, so a late 401 from an old
-    // session cannot log out an admin who has logged in again since.
-    if (isAdminApiPath(getApiPath(config))) {
-      config.adminSession = store.getState().admin.adminInfo;
-    }
-    return config;
-  });
+const roleOf = (path) => (isAdminApiPath(path) ? "admin" : "user");
 
-  axiosInstance.interceptors.response.use(
-    (response) => response,
-    (error) => {
-      if (!isAdminSessionError(error)) return Promise.reject(error);
-
-      const { adminInfo } = store.getState().admin;
-      if (adminInfo && adminInfo === error.config.adminSession) {
-        // Clearing adminInfo makes AdminProtect redirect to the login page.
-        store.dispatch(logoutAdmin());
-        notify.error("Your session has expired. Please log in again.", {
-          id: SESSION_EXPIRED_NOTICE_ID,
-        });
-      }
-
-      // The page that sent this request is being unmounted by the redirect.
-      // Leave its promise pending so it doesn't also show its own error message.
-      return new Promise(() => {});
-    },
-  );
-};
-
-// Codes verifyUser (backend middleware/userAuth.js) sends when the customer's
-// session is gone: logged out, expired, account deleted, or account blocked.
-const USER_SESSION_MESSAGES = {
+// Codes the API puts on a refusal (backend utils/authSessions.js).
+const TOKEN_EXPIRED = "TOKEN_EXPIRED"; // access token gone: refresh and retry
+const SESSION_ENDED_MESSAGES = {
   SESSION_EXPIRED: "Your session has expired. Please log in again.",
   ACCOUNT_BLOCKED: "Your account is blocked. Please contact support.",
 };
-const USER_SESSION_NOTICE_ID = "user-session-ended";
 
-// Logs the customer out on the client when the server says their session is
-// gone; UserPrivate then sends them to the login page, which brings them back
-// after they log in. Other errors are passed through untouched.
-export const setupUserSessionHandling = (store) => {
+// One refresh at a time per role: requests that fail together all wait for
+// the same refresh, then retry.
+const pendingRefresh = {};
+const refreshSession = (role) => {
+  pendingRefresh[role] ??= axiosInstance
+    .post(authRoles[role].refreshPath)
+    .finally(() => {
+      delete pendingRefresh[role];
+    });
+  return pendingRefresh[role];
+};
+
+// Logs out on this device; the route guards (UserPrivate, AdminProtect) then
+// send the person to the login page, which brings customers back afterwards.
+const endSession = (store, role, code) => {
+  const { logout, noticeId } = authRoles[role];
+  store.dispatch(logout());
+  notify.error(
+    SESSION_ENDED_MESSAGES[code] ?? SESSION_ENDED_MESSAGES.SESSION_EXPIRED,
+    { id: noticeId }
+  );
+  // The page that sent the request is being unmounted by the redirect. Leave
+  // its promise pending so it doesn't also show its own error message.
+  return new Promise(() => {});
+};
+
+// Keeps customers and admins logged in across access-token expiry, and logs
+// them out on this device when the API says their session has ended.
+export const setupAuthInterceptors = (store) => {
   axiosInstance.interceptors.request.use((config) => {
-    // As for admins: a late reply from an old session must not log out a
-    // customer who has logged in again since.
-    if (!isAdminApiPath(getApiPath(config))) {
-      config.userSession = store.getState().user.userInfo;
+    // Remember which login sent the request, so a late reply from an old
+    // session cannot log out someone who has logged in again since.
+    const path = getApiPath(config);
+    if (path !== null) {
+      config.authSession = authRoles[roleOf(path)].selectInfo(store.getState());
     }
     return config;
   });
 
   axiosInstance.interceptors.response.use(
     (response) => response,
-    (error) => {
-      const message = USER_SESSION_MESSAGES[error?.response?.data?.code];
-      const { userInfo } = store.getState().user;
-      if (!message || !userInfo || userInfo !== error.config?.userSession) {
+    async (error) => {
+      const { config, response } = error;
+      const path = config ? getApiPath(config) : null;
+      if (!response || path === null) return Promise.reject(error);
+
+      const role = roleOf(path);
+      const { selectInfo, authPaths } = authRoles[role];
+      const info = selectInfo(store.getState());
+      const code = response.data?.code;
+
+      // Logged out on this device, a reply to an older login, or a login or
+      // session request: leave it to the page that sent it.
+      if (
+        !info ||
+        info !== config.authSession ||
+        authPaths.includes(path.toLowerCase())
+      ) {
         return Promise.reject(error);
       }
 
-      store.dispatch(logoutUser());
-      notify.error(message, { id: USER_SESSION_NOTICE_ID });
+      if (code === TOKEN_EXPIRED && !config.authRetried) {
+        try {
+          await refreshSession(role);
+        } catch (refreshError) {
+          const status = refreshError.response?.status;
+          // 401/403: the session is really over. Anything else (offline,
+          // server error, rate limit) may pass, so stay logged in.
+          if (status === 401 || status === 403) {
+            return endSession(store, role, refreshError.response.data?.code);
+          }
+          return Promise.reject(error);
+        }
+        config.authRetried = true;
+        return axiosInstance(config);
+      }
 
-      // A protected page that sent this request is being unmounted by the
-      // redirect. Leave its promise pending so it doesn't also show its own
-      // error message.
-      return new Promise(() => {});
-    },
+      if (code === TOKEN_EXPIRED || SESSION_ENDED_MESSAGES[code]) {
+        return endSession(store, role, code);
+      }
+      return Promise.reject(error);
+    }
   );
 };
 

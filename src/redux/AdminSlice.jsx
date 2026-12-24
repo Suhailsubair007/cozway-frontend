@@ -1,5 +1,4 @@
 import { createSlice } from "@reduxjs/toolkit";
-import Cookies from "js-cookie";  // Import js-cookie
 
 // A corrupt adminInfo entry must not crash the whole app on start-up.
 const loadAdminInfo = () => {
@@ -23,13 +22,10 @@ const adminSlice = createSlice({
       state.adminInfo = action.payload;
       localStorage.setItem("adminInfo", JSON.stringify(action.payload));
     },
+    // The login cookies are httpOnly: only the API can clear them (logout).
     logoutAdmin: (state) => {
       state.adminInfo = null;
       localStorage.removeItem("adminInfo");
-
-      // Clear the accessToken and refreshToken cookies
-      Cookies.remove("accessToken");
-      Cookies.remove("refreshToken");
     },
   },
 });

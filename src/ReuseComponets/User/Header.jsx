@@ -1,11 +1,11 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { notify } from "@/lib/notify";
 import { Heart, LogOut, Menu, Package, ShoppingBag, User, Wallet } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
-import { logoutUser, updateUserDetails } from "../../redux/UserSlice";
+import { useUserLogout } from "@/hooks/use-user-logout";
+import { updateUserDetails } from "../../redux/UserSlice";
 import { cn } from "@/lib/utils";
 import { COUNTS_CHANGED } from "@/utils/storeEvents";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
@@ -93,7 +93,6 @@ export default function Header() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const user = useSelector((state) => state.user.userInfo);
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
 
   // Badge counts: fetched on load and again whenever a page changes the cart
@@ -147,21 +146,7 @@ export default function Header() {
     };
   }, [user?.id, dispatch]);
 
-  const handleLogout = async () => {
-    try {
-      const response = await axiosInstance.post("/users/logout");
-      if (response.status === 200) {
-        dispatch(logoutUser());
-        navigate("/");
-        notify.success("You're logged out.");
-      } else {
-        notify.error("Failed to log out. Please try again.");
-      }
-    } catch (err) {
-      console.error("Logout error:", err);
-      notify.error("Something went wrong while logging out.");
-    }
-  };
+  const handleLogout = useUserLogout();
 
   const closeMenu = () => setMenuOpen(false);
 

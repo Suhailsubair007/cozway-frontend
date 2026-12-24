@@ -103,7 +103,7 @@ export default function SignUp() {
         setStep(0);
       } else {
         console.error("Error sending OTP:", error);
-        notify.error("Couldn't send the code. Please try again.");
+        notify.error(error.response?.data?.message ?? "Couldn't send the code. Please try again.");
       }
     } finally {
       setSending(false);
@@ -150,7 +150,7 @@ export default function SignUp() {
       notify.success("We've sent a new code.");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      notify.error("Couldn't resend the code. Please try again.");
+      notify.error(error.response?.data?.message ?? "Couldn't resend the code. Please try again.");
     }
   };
 

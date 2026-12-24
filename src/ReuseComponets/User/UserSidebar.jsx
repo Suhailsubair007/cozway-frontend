@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
-import { notify } from "@/lib/notify";
+import { NavLink, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { Gift, KeyRound, LogOut, MapPin, Package, Ticket, User, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
-import axiosInstance from "@/config/axiosConfig";
-import { logoutUser } from "@/redux/UserSlice";
+import { useUserLogout } from "@/hooks/use-user-logout";
 import UserAvatar from "./UserAvatar";
 import {
   AlertDialog,
@@ -34,8 +32,6 @@ const focusRing =
 // My account navigation: a column on wide screens (ProfilePage puts it beside
 // the tab), a row of tabs that scrolls sideways on phones.
 export default function UserProfileSidebar() {
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
   const { pathname } = useLocation();
   const userInfo = useSelector((state) => state.user.userInfo);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -50,21 +46,7 @@ export default function UserProfileSidebar() {
     row.scrollLeft = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
   }, [pathname]);
 
-  const handleLogout = async () => {
-    try {
-      const response = await axiosInstance.post("/users/logout");
-      if (response.status === 200) {
-        dispatch(logoutUser());
-        navigate("/");
-        notify.success("You're logged out.");
-      } else {
-        notify.error("Failed to log out. Please try again.");
-      }
-    } catch (err) {
-      console.error("Logout error:", err);
-      notify.error("Something went wrong while logging out.");
-    }
-  };
+  const handleLogout = useUserLogout();
 
   return (
     <>

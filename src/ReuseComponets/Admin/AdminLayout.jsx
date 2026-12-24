@@ -281,7 +281,7 @@ export default function AdminLayout({ children }) {
     // so a quick re-login can't race with this request.
     let serverLoggedOut = true;
     try {
-      await axiosInstance.post("/admin/logout");
+      await axiosInstance.post("/admin/auth/logout");
     } catch (err) {
       serverLoggedOut = false;
       console.error("Logout error:", err);

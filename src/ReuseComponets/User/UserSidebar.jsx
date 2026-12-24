@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useDispatch } from "react-redux";
-import { toast } from "sonner";
+import { useDispatch, useSelector } from "react-redux";
+import { notify } from "@/lib/notify";
 import { Gift, KeyRound, LogOut, MapPin, Package, Ticket, User, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import axiosInstance from "@/config/axiosConfig";
 import { logoutUser } from "@/redux/UserSlice";
+import UserAvatar from "./UserAvatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +37,7 @@ export default function UserProfileSidebar() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { pathname } = useLocation();
+  const userInfo = useSelector((state) => state.user.userInfo);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const tabsRef = useRef(null);
 
@@ -54,13 +56,13 @@ export default function UserProfileSidebar() {
       if (response.status === 200) {
         dispatch(logoutUser());
         navigate("/");
-        toast.success("You're logged out.");
+        notify.success("You're logged out.");
       } else {
-        toast.error("Failed to log out. Please try again.");
+        notify.error("Failed to log out. Please try again.");
       }
     } catch (err) {
       console.error("Logout error:", err);
-      toast.error("Something went wrong while logging out.");
+      notify.error("Something went wrong while logging out.");
     }
   };
 
@@ -68,6 +70,17 @@ export default function UserProfileSidebar() {
     <>
       {/* Wide screens */}
       <nav aria-label="My account" className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
+        {userInfo?.name && (
+          <div className="mb-3 flex items-center gap-3 border-b px-1 pb-4">
+            <UserAvatar name={userInfo.name} src={userInfo.profileImage} size={40} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-foreground">{userInfo.name}</p>
+              {userInfo.email && (
+                <p className="truncate text-xs text-muted-foreground">{userInfo.email}</p>
+              )}
+            </div>
+          </div>
+        )}
         <ul className="space-y-0.5">
           {MENU_ITEMS.map(({ icon: Icon, label, path, end }) => (
             <li key={path}>

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { useFormik } from "formik";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import axiosInstance from "../../../config/axiosConfig";
 import { setUserDetails } from "../../../redux/UserSlice";
@@ -96,14 +96,14 @@ export default function SignUp() {
     try {
       await axiosInstance.post("/users/send-otp", accountData());
       setStep(VERIFY_STEP);
-      toast.success("We've sent a code to your email.");
+      notify.success("We've sent a code to your email.");
     } catch (error) {
       if (error.response?.status === 409) {
         setEmailTaken(true);
         setStep(0);
       } else {
         console.error("Error sending OTP:", error);
-        toast.error("Couldn't send the code. Please try again.");
+        notify.error("Couldn't send the code. Please try again.");
       }
     } finally {
       setSending(false);
@@ -133,12 +133,12 @@ export default function SignUp() {
       );
       if (response.status === 201) {
         dispatch(setUserDetails(response.data.user));
-        toast.success("Welcome to Cozway!");
+        notify.success("Welcome to Cozway!");
         navigate("/");
       }
     } catch (error) {
       console.error("Error verifying OTP:", error);
-      toast.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
+      notify.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
     } finally {
       setVerifying(false);
     }
@@ -147,10 +147,10 @@ export default function SignUp() {
   const resendCode = async () => {
     try {
       await axiosInstance.post("/users/send-otp", accountData());
-      toast.success("We've sent a new code.");
+      notify.success("We've sent a new code.");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      toast.error("Couldn't resend the code. Please try again.");
+      notify.error("Couldn't resend the code. Please try again.");
     }
   };
 
@@ -162,11 +162,11 @@ export default function SignUp() {
         { headers: { "Content-Type": "application/json" } }
       );
       dispatch(setUserDetails(response.data.user));
-      toast.success("Welcome to Cozway!");
+      notify.success("Welcome to Cozway!");
       navigate("/");
     } catch (error) {
       console.error("Error signing up with Google:", error);
-      toast.error(error.response?.data?.message ?? "Google sign-up failed. Please try again.");
+      notify.error(error.response?.data?.message ?? "Google sign-up failed. Please try again.");
     }
   };
 

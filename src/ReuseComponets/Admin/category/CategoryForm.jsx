@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { getCroppedImg } from "@/config/cropImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -176,7 +176,7 @@ export default function CategoryForm({
             image = await uploadImage(image);
           } catch (error) {
             console.error("Error uploading cover image:", error);
-            toast.error("The cover image failed to upload. Please try again.");
+            notify.error("The cover image failed to upload. Please try again.");
             return;
           }
         }
@@ -196,7 +196,7 @@ export default function CategoryForm({
         } else if (error.response?.status === 400 && !/image/i.test(message)) {
           setFieldError("name", message);
         } else {
-          toast.error(message);
+          notify.error(message);
         }
       } finally {
         submittingRef.current = false;
@@ -256,7 +256,7 @@ export default function CategoryForm({
       closeCropper();
     } catch (error) {
       console.error("Error cropping image:", error);
-      toast.error("Couldn't crop the image. Please try again.");
+      notify.error("Couldn't crop the image. Please try again.");
     }
   };
 

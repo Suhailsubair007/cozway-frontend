@@ -14,7 +14,7 @@ import {
   ShoppingBag,
   Wallet,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { notifyCountsChanged } from "@/utils/storeEvents";
@@ -337,7 +337,7 @@ export default function CheckoutPage() {
       if (list.length) setSelectedAddress((current) => current || list[0]._id);
     } else if (addressResult.reason?.response?.status !== 404) {
       console.error("Error fetching addresses:", addressResult.reason);
-      toast.error("Couldn't load your saved addresses");
+      notify.error("Couldn't load your saved addresses");
     }
 
     // Coupons are only suggestions: if they fail, the list just stays empty.
@@ -388,11 +388,11 @@ export default function CheckoutPage() {
       });
       setAppliedCoupon(response.data.coupon);
       setCouponDiscount(response.data.discountAmount);
-      toast.success("Coupon applied");
+      notify.success("Coupon applied");
       return true;
     } catch (error) {
       console.error("Error applying coupon:", error);
-      toast.error(error.response?.data?.message || "Couldn't apply that coupon");
+      notify.error(error.response?.data?.message || "Couldn't apply that coupon");
       return false;
     }
   };
@@ -400,19 +400,19 @@ export default function CheckoutPage() {
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setCouponDiscount(0);
-    toast.success("Coupon removed");
+    notify.success("Coupon removed");
   };
 
   const handlePlaceOrder = async (paymentStatus = "Pending") => {
     if (placingRef.current) return;
     if (!selectedAddress || !selectedPaymentMethod) {
-      toast.warning("Choose a delivery address and a payment method to place your order.");
+      notify.warning("Choose a delivery address and a payment method to place your order.");
       return;
     }
 
     const addressToSend = addresses.find((address) => address._id === selectedAddress);
     if (!addressToSend) {
-      toast.error("Selected address not found.");
+      notify.error("Selected address not found.");
       return;
     }
 
@@ -451,7 +451,7 @@ export default function CheckoutPage() {
       notifyCountsChanged();
     } catch (error) {
       console.error("Error placing order:", error);
-      toast.error(error.response?.data?.message || "Couldn't place your order. Please try again.");
+      notify.error(error.response?.data?.message || "Couldn't place your order. Please try again.");
     } finally {
       placingRef.current = false;
       setPlacingOrder(false);

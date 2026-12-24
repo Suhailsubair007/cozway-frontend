@@ -1,6 +1,5 @@
 import { lazy, useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
-import { Toaster } from "sonner";
+import { Navigate, Routes, Route, useParams } from "react-router-dom";
 import UserLoginProtect from "./Protected_Routing/user/UserLoginProtect";
 import UserPrivate from "./Protected_Routing/user/UserPrivate";
 import StoreLayout, {
@@ -23,7 +22,7 @@ const ProfileUpdate = lazy(() => import("@/ReuseComponets/User/ProfileUpdate"));
 const Address = lazy(() => import("@/ReuseComponets/User/Address"));
 const CartPage = lazy(loadCart);
 const Checkout = lazy(() => import("@/pages/User/Checkout"));
-const Order_details = lazy(() => import("@/pages/User/Order_details"));
+const OrderDetail = lazy(() => import("@/ReuseComponets/User/orderDetailPage"));
 const MyOrders = lazy(() => import("@/ReuseComponets/User/MyOrder"));
 const ForgotPassword = lazy(() => import("@/pages/User/login/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/User/login/ResetPassword"));
@@ -53,6 +52,12 @@ function usePrefetchLikelyPages() {
   }, []);
 }
 
+// Order pages used to live at /orders/:id; they open in My account now.
+function OldOrderLink() {
+  const { id } = useParams();
+  return <Navigate to={`/profile/orders/${id}`} replace />;
+}
+
 const loggedInOnly = (page) => <UserPrivate>{page}</UserPrivate>;
 const loggedOutOnly = (page) => <UserLoginProtect>{page}</UserLoginProtect>;
 
@@ -74,12 +79,13 @@ const UserRoute = () => {
           <Route path="/cart" element={loggedInOnly(<CartPage />)} />
           <Route path="/wishlist" element={loggedInOnly(<WishlistPage />)} />
           <Route path="/checkout" element={loggedInOnly(<Checkout />)} />
-          <Route path="/orders/:id" element={loggedInOnly(<Order_details />)} />
+          <Route path="/orders/:id" element={<OldOrderLink />} />
 
           <Route path="/profile" element={loggedInOnly(<ProfilePage />)}>
             <Route index element={<ProfileUpdate />} />
             <Route path="delivery-address" element={<Address />} />
             <Route path="orders" element={<MyOrders />} />
+            <Route path="orders/:id" element={<OrderDetail />} />
             <Route path="wallet" element={<UserWallet />} />
             <Route path="coupons" element={<DisplayCoupens />} />
             <Route path="change-password" element={<ChangePassword />} />
@@ -97,7 +103,6 @@ const UserRoute = () => {
           <Route path="/reset-password" element={loggedOutOnly(<ResetPassword />)} />
         </Route>
       </Routes>
-      <Toaster richColors position="bottom-center" />
     </>
   );
 };

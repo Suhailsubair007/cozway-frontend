@@ -1,5 +1,5 @@
 import axios from "axios";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { logoutAdmin } from "@/redux/AdminSlice";
 import { logoutUser } from "@/redux/UserSlice";
 
@@ -12,7 +12,7 @@ const axiosInstance = axios.create({
 // Admin endpoints whose 401/403 does not mean "session expired": a failed
 // login is a 401 for wrong credentials, and logout cleans up by itself.
 const ADMIN_AUTH_PATHS = ["/admin/login", "/admin/logout"];
-const SESSION_EXPIRED_TOAST_ID = "admin-session-expired";
+const SESSION_EXPIRED_NOTICE_ID = "admin-session-expired";
 
 // Path of a request relative to the API base URL, without query string or
 // trailing slash, e.g. "/admin/orders" for "/admin/orders?page=1".
@@ -66,13 +66,13 @@ export const setupAdminSessionHandling = (store) => {
       if (adminInfo && adminInfo === error.config.adminSession) {
         // Clearing adminInfo makes AdminProtect redirect to the login page.
         store.dispatch(logoutAdmin());
-        toast.error("Your session has expired. Please log in again.", {
-          id: SESSION_EXPIRED_TOAST_ID,
+        notify.error("Your session has expired. Please log in again.", {
+          id: SESSION_EXPIRED_NOTICE_ID,
         });
       }
 
       // The page that sent this request is being unmounted by the redirect.
-      // Leave its promise pending so it doesn't also show its own error toast.
+      // Leave its promise pending so it doesn't also show its own error message.
       return new Promise(() => {});
     },
   );
@@ -84,7 +84,7 @@ const USER_SESSION_MESSAGES = {
   SESSION_EXPIRED: "Your session has expired. Please log in again.",
   ACCOUNT_BLOCKED: "Your account is blocked. Please contact support.",
 };
-const USER_SESSION_TOAST_ID = "user-session-ended";
+const USER_SESSION_NOTICE_ID = "user-session-ended";
 
 // Logs the customer out on the client when the server says their session is
 // gone; UserPrivate then sends them to the login page, which brings them back
@@ -109,11 +109,11 @@ export const setupUserSessionHandling = (store) => {
       }
 
       store.dispatch(logoutUser());
-      toast.error(message, { id: USER_SESSION_TOAST_ID });
+      notify.error(message, { id: USER_SESSION_NOTICE_ID });
 
       // A protected page that sent this request is being unmounted by the
       // redirect. Leave its promise pending so it doesn't also show its own
-      // error toast.
+      // error message.
       return new Promise(() => {});
     },
   );

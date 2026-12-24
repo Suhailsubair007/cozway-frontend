@@ -15,7 +15,7 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { getCroppedImg } from "@/config/cropImage";
 import { Button } from "@/components/ui/button";
@@ -511,7 +511,7 @@ export default function ProductForm({
       closeCropper();
     } catch (error) {
       console.error("Error cropping image:", error);
-      toast.error("Couldn't crop the image. Please try again.");
+      notify.error("Couldn't crop the image. Please try again.");
     }
   };
 
@@ -540,7 +540,7 @@ export default function ProductForm({
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
       setSubmitAttempt((count) => count + 1);
-      toast.error("Some details are missing. Check the highlighted fields.");
+      notify.error("Some details are missing. Check the highlighted fields.");
       return;
     }
 

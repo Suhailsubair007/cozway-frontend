@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { AlertCircle, EyeIcon, EyeOffIcon, Loader2 } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ const AdminLogin = () => {
       });
 
       dispatch(setAdminDetails(response.data.admin));
-      toast.success("Signed in");
+      notify.success("Signed in");
       navigate("/admin/dashboard", { replace: true });
     } catch (err) {
       console.error("Login error:", err);
@@ -49,7 +49,7 @@ const AdminLogin = () => {
           ? "Sign-in failed. Please try again."
           : "Can't reach the server. Check your connection and try again.");
       setFormError(message);
-      toast.error(message);
+      notify.error(message);
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);

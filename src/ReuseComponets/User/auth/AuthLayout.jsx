@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { ArrowLeft, EyeIcon, EyeOffIcon } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
@@ -160,7 +160,7 @@ export function GoogleButton({ text = "continue_with", onSuccess }) {
       {width > 0 && (
         <GoogleLogin
           onSuccess={onSuccess}
-          onError={() => toast.error("Google sign-in didn't work. Please try again.")}
+          onError={() => notify.error("Google sign-in didn't work. Please try again.")}
           text={text}
           shape="pill"
           size="large"

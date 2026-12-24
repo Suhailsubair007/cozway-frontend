@@ -1,15 +1,16 @@
 /* eslint-disable react/prop-types */
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import axiosInstance from "@/config/axiosConfig";
 import { loadRazorpay } from "./loadRazorpay";
 
 // "Pay now" for an order whose payment failed. The Razorpay script loads on
 // the first click (shared with every other payment button), not on mount, so
 // a list of orders doesn't load it once per order.
-const RetryPayment = ({ userInfo, amount, buttonName, orderId, onPaid }) => {
+const RetryPayment = ({ userInfo, amount, buttonName, orderId, onPaid, className }) => {
   const [opening, setOpening] = useState(false);
 
   const handlePayment = async () => {
@@ -31,11 +32,11 @@ const RetryPayment = ({ userInfo, amount, buttonName, orderId, onPaid }) => {
               orderId,
               status: "Paid",
             });
-            toast.success("Payment completed successfully.");
+            notify.success("Payment completed successfully.");
             onPaid?.();
           } catch (err) {
             console.error("Payment went through but the order wasn't updated:", err);
-            toast.error("Payment received, but we couldn't update your order. Please contact us.");
+            notify.error("Payment received, but we couldn't update your order. Please contact us.");
           }
         },
         prefill: {
@@ -50,24 +51,17 @@ const RetryPayment = ({ userInfo, amount, buttonName, orderId, onPaid }) => {
       new Razorpay(options).open();
     } catch (error) {
       console.error("Couldn't open Razorpay:", error);
-      toast.error("Couldn't open the payment window. Please try again.");
+      notify.error("Couldn't open the payment window. Please try again.");
     } finally {
       setOpening(false);
     }
   };
 
   return (
-    <div>
-      <Button
-        variant="default"
-        className="bg-green-600 hover:bg-green-700 text-white"
-        onClick={handlePayment}
-        disabled={opening}
-      >
-        {opening && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-        {buttonName}
-      </Button>
-    </div>
+    <Button className={cn("h-9 rounded-full px-4", className)} onClick={handlePayment} disabled={opening}>
+      {opening && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+      {buttonName}
+    </Button>
   );
 };
 

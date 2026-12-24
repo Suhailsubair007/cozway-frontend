@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Search, SearchX, Users } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -131,13 +131,13 @@ export default function UserList() {
       setUsers((prev) =>
         prev.map((x) => (x._id === user._id ? { ...x, is_blocked: nextBlocked } : x))
       );
-      toast.success(
+      notify.success(
         `${displayName(user)} has been ${nextBlocked ? "blocked" : "unblocked"}.`
       );
       setIsConfirmOpen(false);
     } catch (error) {
       console.error("Failed to update blocked status:", error);
-      toast.error(
+      notify.error(
         error.response?.data?.message ||
           `Couldn't ${nextBlocked ? "block" : "unblock"} ${displayName(user)}. Try again.`
       );

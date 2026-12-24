@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Loader2 } from "lucide-react";
 import axiosInstance from "../../../config/axiosConfig";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export default function ResetPassword() {
   // Only reachable after verifying the emailed code.
   useEffect(() => {
     if (!email) {
-      toast.error("Please start the password reset again.");
+      notify.error("Please start the password reset again.");
       navigate("/forgotPassword", { replace: true });
     }
   }, [email, navigate]);
@@ -36,11 +36,11 @@ export default function ResetPassword() {
     onSubmit: async ({ newPassword }) => {
       try {
         await axiosInstance.post("/users/reset-password", { email, newPassword });
-        toast.success("Password updated. Please log in.");
+        notify.success("Password updated. Please log in.");
         navigate("/login");
       } catch (error) {
         console.error("Error resetting password:", error);
-        toast.error(error.response?.data?.message ?? "Couldn't reset your password. Please try again.");
+        notify.error(error.response?.data?.message ?? "Couldn't reset your password. Please try again.");
         // The 10-minute window after verifying the code has passed.
         if (error.response?.status === 401) navigate("/forgotPassword", { replace: true });
       }

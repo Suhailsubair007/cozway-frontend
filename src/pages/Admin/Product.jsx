@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Pencil, Plus, ShoppingBag } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -113,10 +113,10 @@ export default function Products() {
       setProducts((prev) =>
         prev.map((item) => (item.id === product.id ? { ...item, isListed } : item))
       );
-      toast.success(`"${product.name}" ${isListed ? "listed" : "unlisted"}`);
+      notify.success(`"${product.name}" ${isListed ? "listed" : "unlisted"}`);
     } catch (error) {
       console.error("Error updating product listing:", error);
-      toast.error(
+      notify.error(
         errorMessage(error, `Couldn't ${isListed ? "list" : "unlist"} "${product.name}".`)
       );
     } finally {

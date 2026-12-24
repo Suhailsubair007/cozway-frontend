@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { Formik, Form, useField } from "formik";
 import * as Yup from "yup";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -205,11 +205,11 @@ function AddAddressModal({ isOpen, onClose, onAdd }) {
       const response = await axiosInstance.post("/users/addresses", { ...trimmed, user: userId });
       // The whole saved address, so the page can show it and order with it.
       onAdd(response.data.address);
-      toast.success("Address saved");
+      notify.success("Address saved");
       onClose();
     } catch (error) {
       console.error("Error adding address:", error);
-      toast.error(error.response?.data?.message || "Couldn't save the address. Please try again.");
+      notify.error(error.response?.data?.message || "Couldn't save the address. Please try again.");
     } finally {
       setSubmitting(false);
     }

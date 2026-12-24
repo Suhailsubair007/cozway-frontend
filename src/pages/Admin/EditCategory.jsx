@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
 import {
@@ -47,7 +47,7 @@ export default function EditCategory() {
 
   const handleSave = async (payload) => {
     await axiosInstance.put(`/admin/edit-category/${categoryId}`, payload);
-    toast.success(`Category "${payload.name}" updated`);
+    notify.success(`Category "${payload.name}" updated`);
     navigate("/admin/categories");
   };
 

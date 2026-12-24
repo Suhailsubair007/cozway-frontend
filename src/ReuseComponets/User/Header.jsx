@@ -1,17 +1,17 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Heart, LogOut, Menu, Package, ShoppingBag, User, Wallet } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
-import { logoutUser } from "../../redux/UserSlice";
+import { logoutUser, updateUserDetails } from "../../redux/UserSlice";
 import { cn } from "@/lib/utils";
 import { COUNTS_CHANGED } from "@/utils/storeEvents";
 import { BrandLogo } from "@/ReuseComponets/common/Brand";
 import HeaderSearch from "@/ReuseComponets/User/HeaderSearch";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import UserAvatar from "@/ReuseComponets/User/UserAvatar";
 import {
   Sheet,
   SheetContent,
@@ -94,6 +94,7 @@ export default function Header() {
   const user = useSelector((state) => state.user.userInfo);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // Badge counts: fetched on load and again whenever a page changes the cart
   // or wishlist (notifyCountsChanged in utils/storeEvents). The header stays
@@ -123,39 +124,63 @@ export default function Header() {
     return () => window.removeEventListener(COUNTS_CHANGED, refreshCounts);
   }, [user?.id]);
 
+  // The session user is saved at login. Refresh its name and photo once per
+  // load, so a change made on another device (or before the photo existed)
+  // shows up here too.
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let cancelled = false;
+    axiosInstance
+      .get(`/users/user/${user.id}`)
+      .then(({ data }) => {
+        if (cancelled || !data.user) return;
+        dispatch(
+          updateUserDetails({
+            name: data.user.name,
+            profileImage: data.user.profileImage ?? null,
+          })
+        );
+      })
+      .catch((error) => console.error("Error refreshing account:", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, dispatch]);
+
   const handleLogout = async () => {
     try {
       const response = await axiosInstance.post("/users/logout");
       if (response.status === 200) {
         dispatch(logoutUser());
         navigate("/");
-        toast.success("You're logged out.");
+        notify.success("You're logged out.");
       } else {
-        toast.error("Failed to log out. Please try again.");
+        notify.error("Failed to log out. Please try again.");
       }
     } catch (err) {
       console.error("Logout error:", err);
-      toast.error("Something went wrong while logging out.");
+      notify.error("Something went wrong while logging out.");
     }
   };
 
-  const initial = (user?.name ?? "").trim().charAt(0).toUpperCase() || "U";
   const closeMenu = () => setMenuOpen(false);
 
   return (
     <>
-      {/* Announcement bar. It scrolls away; the navbar below stays at the top. */}
-      <div className="bg-neutral-950 text-white">
-        <p className="container mx-auto flex h-9 items-center justify-center gap-1.5 px-4 text-center text-xs sm:px-6 lg:px-8">
-          Free delivery on every order.
-          <Link
-            to="/shop"
-            className="rounded-sm font-medium underline underline-offset-4 transition-colors hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            Shop now
-          </Link>
-        </p>
-      </div>
+      {/* Announcement bar, home page only. It scrolls away; the navbar below stays at the top. */}
+      {pathname === "/" && (
+        <div className="bg-neutral-950 text-white">
+          <p className="container mx-auto flex h-9 items-center justify-center gap-1.5 px-4 text-center text-xs sm:px-6 lg:px-8">
+            Free delivery on every order.
+            <Link
+              to="/shop"
+              className="rounded-sm font-medium underline underline-offset-4 transition-colors hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              Shop now
+            </Link>
+          </p>
+        </div>
+      )}
 
       <header className="sticky top-0 z-50 w-full border-b bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/80">
         {/* Three zones, so the middle one sits in the true centre of the page. */}
@@ -236,11 +261,14 @@ export default function Header() {
                 <div className="border-t p-4">
                   {user ? (
                     <>
-                      <div className="mb-3 min-w-0 px-1">
-                        <p className="truncate text-sm font-medium">{user.name}</p>
-                        {user.email && (
-                          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-                        )}
+                      <div className="mb-3 flex items-center gap-3 px-1">
+                        <UserAvatar name={user.name} src={user.profileImage} size={40} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{user.name}</p>
+                          {user.email && (
+                            <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                          )}
+                        </div>
                       </div>
                       <Button
                         variant="outline"
@@ -331,11 +359,7 @@ export default function Header() {
                       focusRing
                     )}
                   >
-                    <Avatar className="h-8 w-8">
-                      <AvatarFallback className="bg-neutral-900 text-sm font-medium text-white">
-                        {initial}
-                      </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar name={user.name} src={user.profileImage} size={32} />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end" sideOffset={8}>

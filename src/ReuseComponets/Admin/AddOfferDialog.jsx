@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import debounce from "lodash/debounce";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import * as Yup from "yup";
 import { useFormik } from "formik";
 import { Button } from "@/components/ui/button";
@@ -106,12 +106,12 @@ export default function AddOfferDialog({
           ...values,
           target: activeTab,
         });
-        toast.success(`Offer ${values.name} added`);
+        notify.success(`Offer ${values.name} added`);
         closeDialog();
         onOfferAdded();
       } catch (error) {
         console.error("Error adding offer:", error);
-        toast.error(error.response?.data?.message || "Couldn't add the offer. Try again.");
+        notify.error(error.response?.data?.message || "Couldn't add the offer. Try again.");
       } finally {
         submittingRef.current = false;
       }

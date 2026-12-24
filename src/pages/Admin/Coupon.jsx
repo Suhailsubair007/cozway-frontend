@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Search, SearchX, Ticket, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -112,7 +112,7 @@ export default function Coupon() {
     } catch (error) {
       console.error(error);
       if (silent) {
-        toast.error(error.response?.data?.message || "Couldn't refresh the coupons.");
+        notify.error(error.response?.data?.message || "Couldn't refresh the coupons.");
       } else {
         setStatus("error");
       }
@@ -162,12 +162,12 @@ export default function Coupon() {
     setIsDeleting(true);
     try {
       await axiosInstance.delete(`/admin/deleteCoupon/${couponToDelete._id}`);
-      toast.success(`Coupon ${couponToDelete.code} deleted`);
+      notify.success(`Coupon ${couponToDelete.code} deleted`);
       setIsDeleteOpen(false);
       fetchCoupons({ silent: true });
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.message || "Couldn't delete the coupon. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't delete the coupon. Try again.");
     } finally {
       setIsDeleting(false);
     }

@@ -12,7 +12,7 @@ import {
   ShoppingBag,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { notifyCountsChanged } from "@/utils/storeEvents";
@@ -287,7 +287,7 @@ export default function ShoppingCart() {
         loaded.current = true;
       } else {
         console.error("Error fetching cart:", error);
-        if (loaded.current) toast.error("Couldn't refresh your cart. Please try again.");
+        if (loaded.current) notify.error("Couldn't refresh your cart. Please try again.");
         else setStatus("error");
       }
     }
@@ -303,12 +303,12 @@ export default function ShoppingCart() {
     setBusyId(line.id);
     try {
       await request();
-      if (successMessage) toast.success(successMessage);
+      if (successMessage) notify.success(successMessage);
       await fetchCart();
       notifyCountsChanged();
     } catch (error) {
       console.error("Cart update failed:", error);
-      toast.error(error.response?.data?.message ?? "Something went wrong. Please try again.");
+      notify.error(error.response?.data?.message ?? "Something went wrong. Please try again.");
     } finally {
       setBusyId(null);
     }

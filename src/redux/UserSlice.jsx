@@ -14,12 +14,18 @@ const userSlice = createSlice({
       state.userInfo = action.payload;
       localStorage.setItem("userInfo", JSON.stringify(action.payload));
     },
+    // Merges changed fields (e.g. a new name or photo) into the session user.
+    updateUserDetails: (state, action) => {
+      if (!state.userInfo) return;
+      state.userInfo = { ...state.userInfo, ...action.payload };
+      localStorage.setItem("userInfo", JSON.stringify(state.userInfo));
+    },
     logoutUser: (state) => {
       (state.userInfo = null), localStorage.removeItem("userInfo");
     },
   },
 });
 
-export const { setUserDetails, logoutUser } = userSlice.actions;
+export const { setUserDetails, updateUserDetails, logoutUser } = userSlice.actions;
 
 export default userSlice.reducer;

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Heart, Loader2, ShoppingBag, X } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { notifyCountsChanged } from "@/utils/storeEvents";
@@ -223,7 +223,7 @@ export default function Wishlist() {
       onDone();
     } catch (error) {
       console.error("Wishlist update failed:", error);
-      toast.error(error.response?.data?.message ?? "Something went wrong. Please try again.");
+      notify.error(error.response?.data?.message ?? "Something went wrong. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -233,7 +233,7 @@ export default function Wishlist() {
     runForItem(
       item,
       () => axiosInstance.post("/users/wishlist/remove", { userId, id: item.id }),
-      () => toast.success("Removed from your wishlist")
+      () => notify.success("Removed from your wishlist")
     );
 
   const moveToCart = (item, size) =>
@@ -241,7 +241,9 @@ export default function Wishlist() {
       item,
       () => axiosInstance.post("/users/movetocart", { userId, productId: item.id, size }),
       () =>
-        toast.success(`Moved to your cart (size ${size})`, {
+        notify.success("Moved to your cart", {
+          item: { image: item.image, name: item.name, meta: `Size ${size} · ${formatPrice(item.price)}` },
+          dismissLabel: "Continue shopping",
           action: { label: "View cart", onClick: () => navigate("/cart") },
         })
     );

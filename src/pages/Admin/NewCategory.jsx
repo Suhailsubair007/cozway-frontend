@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
 import CategoryForm from "@/ReuseComponets/Admin/category/CategoryForm";
@@ -11,7 +11,7 @@ export default function NewCategory() {
 
   const handleSave = async (payload) => {
     const response = await axiosInstance.post("/admin/add_category", payload);
-    toast.success(`Category "${response.data?.category?.name ?? payload.name}" added`);
+    notify.success(`Category "${response.data?.category?.name ?? payload.name}" added`);
     navigate("/admin/categories");
   };
 

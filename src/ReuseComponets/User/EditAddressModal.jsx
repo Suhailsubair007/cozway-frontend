@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { Form, Formik } from "formik";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import {
   Dialog,
@@ -35,12 +35,12 @@ export default function EditAddressModal({ isOpen, onClose, address, onUpdate })
   const handleSubmit = async (values) => {
     try {
       const response = await axiosInstance.patch(`/users/addresses/${address._id}`, values);
-      toast.success("Address updated");
+      notify.success("Address updated");
       onUpdate(response.data.address);
       onClose();
     } catch (error) {
       console.error("Error updating address:", error);
-      toast.error(error.response?.data?.message ?? "Couldn't update the address. Please try again.");
+      notify.error(error.response?.data?.message ?? "Couldn't update the address. Please try again.");
     }
   };
 

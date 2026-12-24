@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Eye, ShoppingCart } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { ReturnRequestModal } from "@/ReuseComponets/Admin/ReturnRequestModal";
@@ -81,7 +81,7 @@ export default function OrderManagement() {
     } catch (error) {
       console.error("Error fetching orders:", error);
       if (silent) {
-        toast.error("Couldn't refresh the orders list. Reload the page to see the latest.");
+        notify.error("Couldn't refresh the orders list. Reload the page to see the latest.");
       } else {
         setLoadState("error");
       }
@@ -147,15 +147,15 @@ export default function OrderManagement() {
       );
 
       if (response.data.success) {
-        toast.success(isApproved ? "Return approved." : "Return rejected.");
+        notify.success(isApproved ? "Return approved." : "Return rejected.");
         setIsReturnOpen(false);
         fetchOrders(page, { silent: true });
       } else {
-        toast.error("Couldn't process the return request. Try again.");
+        notify.error("Couldn't process the return request. Try again.");
       }
     } catch (error) {
       console.error("Error processing return request:", error);
-      toast.error(
+      notify.error(
         error.response?.data?.message ||
           "Couldn't process the return request. Try again."
       );

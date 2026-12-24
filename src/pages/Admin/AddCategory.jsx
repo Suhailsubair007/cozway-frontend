@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Layers, Pencil, Plus, Search, SearchX } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -106,13 +106,13 @@ export default function Categories() {
           item._id === category._id ? { ...item, is_active: isActive } : item
         )
       );
-      toast.success(
+      notify.success(
         `"${category.name}" ${isActive ? "listed" : "unlisted"}`
       );
       return true;
     } catch (error) {
       console.error("Error updating category status:", error);
-      toast.error(
+      notify.error(
         errorMessage(error, `Couldn't ${isActive ? "list" : "unlist"} "${category.name}".`)
       );
       return false;

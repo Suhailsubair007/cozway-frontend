@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import axiosInstance from "@/config/axiosConfig";
@@ -38,7 +38,7 @@ const RazorpayX = ({
       });
       return response.data.success;
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to check stock availability");
+      notify.error(error.response?.data?.message || "Failed to check stock availability");
       return false;
     }
   };
@@ -66,7 +66,7 @@ const RazorpayX = ({
             }
           } catch (err) {
             console.error("Payment successful but order placement failed:", err);
-            toast.error("Payment successful, but order placement failed.");
+            notify.error("Payment successful, but order placement failed.");
           }
         },
         prefill: {
@@ -86,7 +86,7 @@ const RazorpayX = ({
 
       new Razorpay(options).open();
     } catch (error) {
-      toast.error("Failed to initialize payment");
+      notify.error("Failed to initialize payment");
       console.error(error);
     } finally {
       setIsLoading(false);

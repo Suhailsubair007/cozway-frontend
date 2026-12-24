@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { AlertCircle, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -128,10 +128,10 @@ export default function Address() {
     try {
       await axiosInstance.delete(`/users/address/${address._id}`);
       setAddresses((current) => current.filter((item) => item._id !== address._id));
-      toast.success("Address deleted");
+      notify.success("Address deleted");
     } catch (error) {
       console.error("Error deleting address:", error);
-      toast.error(error.response?.data?.message ?? "Couldn't delete the address. Please try again.");
+      notify.error(error.response?.data?.message ?? "Couldn't delete the address. Please try again.");
     } finally {
       setDeletingId(null);
     }

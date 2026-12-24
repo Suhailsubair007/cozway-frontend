@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Copy, Ticket } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -111,7 +111,7 @@ export default function DisplayCoupons() {
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopiedCode(null), COPIED_FOR);
     } catch {
-      toast.error("Couldn't copy the code. Please copy it by hand.");
+      notify.error("Couldn't copy the code. Please copy it by hand.");
     }
   };
 

@@ -1,87 +1,125 @@
-import { Link, useNavigate } from "react-router-dom";
+/* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "framer-motion";
-import axiosInstance from "@/config/axiosConfig";
-import { Skeleton } from "@/components/ui/skeleton";
-import NoOrdersFallback from "./NoOrderFallback";
-import { HomeIcon as House, ChevronRight, Undo2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { Button } from "@/components/ui/button";
+import { useReducedMotion } from "framer-motion";
+import { AlertCircle, ChevronRight, Package } from "lucide-react";
+import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { Button } from "@/components/ui/button";
+import AccountSection from "./AccountSection";
+import EmptyState from "./EmptyState";
 import RetryPayment from "./Payment/RetryPayment";
+import { ShopPagination } from "./shop/ShopPagination";
+import { formatPrice } from "./shop/productDisplay";
+import {
+  StatusBadge,
+  arrivingBy,
+  formatOrderDate,
+  orderStatus,
+  plural,
+} from "./orders/orderDisplay";
 
-const PAGE_SIZE = 2;
+const PAGE_SIZE = 6;
 
-const getStatusColor = (status) => {
-  switch (status?.toUpperCase()) {
-    case "DELIVERED":
-      return "text-green-600";
-    case "PROCESSING":
-      return "text-green-500";
-    case "PENDING":
-      return "text-yellow-600";
-    case "FAILED":
-      return "text-red-600";
-    default:
-      return "text-gray-600";
-  }
-};
+// One order as a row: its first item's picture, what's in it, its status and
+// total. The whole row opens the order (the name is a link stretched over
+// it); "Pay now" sits above that link.
+function OrderRow({ order, userInfo, onPaid }) {
+  const items = order.order_items ?? [];
+  const first = items[0]?.product;
+  const more = items.length - 1;
+  const status = orderStatus(order);
+  const arriving = arrivingBy(order);
+  const total = Number(order.total_price_with_discount) || 0;
+  const failed = status.label === "Payment failed";
 
-// Same card, rows and sizes as a real order, so the page doesn't move when
-// the orders arrive.
-function OrderCardSkeleton() {
   return (
-    <div className="bg-white rounded-lg shadow-sm p-6" aria-hidden="true">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
-        <Skeleton className="h-7 w-1/3" />
-        <Skeleton className="h-5 w-1/4 mt-1 sm:mt-0" />
-      </div>
-      <div className="space-y-4">
-        {[0, 1].map((itemIndex) => (
-          <div
-            key={itemIndex}
-            className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 border-b pb-4 last:border-b-0 last:pb-0"
-          >
-            <Skeleton className="w-20 h-20 shrink-0 rounded-lg" />
-            <div className="flex-1 min-w-0 space-y-2">
-              <Skeleton className="h-5 w-2/3" />
-              <div className="flex flex-col gap-1 sm:flex-row sm:gap-6">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-20" />
-              </div>
-            </div>
-            <Skeleton className="h-5 w-16" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-6 flex flex-col sm:flex-row justify-between items-start sm:items-center">
-        <div className="space-y-1.5">
-          <Skeleton className="h-7 w-44" />
-          <Skeleton className="h-4 w-36" />
-          <Skeleton className="h-4 w-32" />
+    <li className="relative flex gap-4 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 hover:bg-neutral-50 sm:p-4">
+      <div className="relative w-14 shrink-0 sm:w-16">
+        <div className="aspect-[3/4] overflow-hidden rounded-lg bg-muted">
+          {first?.images?.[0] && (
+            <img
+              src={first.images[0]}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
+          )}
         </div>
-        <Skeleton className="h-10 w-28 mt-4 sm:mt-0" />
+        {more > 0 && (
+          <span className="absolute -bottom-1.5 -right-1.5 rounded-full border-2 border-background bg-foreground px-1.5 text-[11px] font-medium leading-4 text-background">
+            +{more}
+          </span>
+        )}
       </div>
-    </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <StatusBadge status={status} />
+          {arriving && <span className="text-xs text-muted-foreground">Arriving by {arriving}</span>}
+        </div>
+        <h3 className="mt-1.5 line-clamp-1 text-sm font-medium text-foreground">
+          <Link
+            to={`/profile/orders/${order._id}`}
+            className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+          >
+            {first?.name ?? "Order"}
+            {more > 0 && <span className="text-muted-foreground"> and {plural(more, "more item")}</span>}
+          </Link>
+        </h3>
+        <p className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+          <span className="break-all">#{order.order_id}</span>
+          <span aria-hidden="true">·</span>
+          <span>{formatOrderDate(order.placed_at)}</span>
+        </p>
+      </div>
+
+      <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+        <p className="text-sm font-semibold text-foreground">{formatPrice(total)}</p>
+        {failed ? (
+          <RetryPayment
+            amount={Math.round(total)}
+            buttonName="Pay now"
+            userInfo={userInfo}
+            orderId={order._id}
+            onPaid={onPaid}
+            className="relative z-10 h-8 px-3 text-xs"
+          />
+        ) : (
+          <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        )}
+      </div>
+    </li>
+  );
+}
+
+// The same rows and sizes as the loaded list, so nothing moves when it arrives.
+function OrdersSkeleton() {
+  return (
+    <ul className="space-y-3" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="flex gap-4 rounded-xl border p-3 sm:p-4">
+          <div className="aspect-[3/4] w-14 shrink-0 animate-pulse rounded-lg bg-muted sm:w-16" />
+          <div className="flex-1 space-y-2 pt-0.5">
+            <div className="h-5 w-24 animate-pulse rounded-full bg-muted" />
+            <div className="h-4 w-3/5 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
+          </div>
+          <div className="h-4 w-14 animate-pulse rounded bg-muted" />
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export default function MyOrders() {
-  const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
   const userInfo = useSelector((state) => state.user.userInfo);
   const userId = userInfo.id;
   const [orders, setOrders] = useState([]);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [status, setStatus] = useState("loading"); // loading | ready | error
   const [pageLoading, setPageLoading] = useState(false);
@@ -90,24 +128,25 @@ export default function MyOrders() {
   const hasLoaded = useRef(false);
 
   // One request per page; a newer one cancels the older, so a slow reply
-  // can't show the wrong page. After the first load, the current orders stay
-  // on screen (dimmed) while the next page loads, so the list doesn't collapse.
+  // can't show the wrong page. After the first load the current orders stay
+  // on screen (dimmed) while the next page loads.
   useEffect(() => {
     const controller = new AbortController();
     if (hasLoaded.current) setPageLoading(true);
     axiosInstance
-      .get(`/users/orders/${userId}?page=${currentPage}&limit=${PAGE_SIZE}`, {
+      .get(`/users/orders/${userId}`, {
+        params: { page, limit: PAGE_SIZE },
         signal: controller.signal,
       })
-      .then((response) => {
-        setOrders(response.data.orders ?? []);
-        setTotalPages(Number(response.data.totalPages) || 0);
+      .then(({ data }) => {
+        setOrders(data.orders ?? []);
+        setTotalPages(Number(data.totalPages) || 0);
         setStatus("ready");
         hasLoaded.current = true;
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        // No orders yet comes back as 404.
+        // No orders yet comes back as a 404.
         if (error.response?.status === 404) {
           setOrders([]);
           setTotalPages(0);
@@ -122,212 +161,79 @@ export default function MyOrders() {
         if (!controller.signal.aborted) setPageLoading(false);
       });
     return () => controller.abort();
-  }, [userId, currentPage, reloadKey]);
+  }, [userId, page, reloadKey]);
 
-  const handlePageChange = (newPage) => {
-    if (newPage < 1 || newPage > totalPages || newPage === currentPage || pageLoading) return;
-    setCurrentPage(newPage);
-    listTopRef.current?.scrollIntoView({
-      block: "start",
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
+  const changePage = (next) => {
+    if (next < 1 || next > totalPages || next === page || pageLoading) return;
+    setPage(next);
+    listTopRef.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
   };
 
-  // After a retried payment goes through, reload the page the customer is on.
-  const reloadOrders = useCallback(() => setReloadKey((key) => key + 1), []);
-
-  const disabledLink = "pointer-events-none opacity-50";
+  // After a retried payment goes through, reload the page being shown.
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
   let content;
   if (status === "loading") {
-    content = (
-      <>
-        <OrderCardSkeleton />
-        <OrderCardSkeleton />
-      </>
-    );
+    content = <OrdersSkeleton />;
   } else if (status === "error") {
     content = (
-      <div className="bg-white rounded-lg shadow-sm p-10 text-center">
-        <p className="text-sm text-gray-600">We couldn&apos;t load your orders.</p>
-        <Button
-          variant="outline"
-          className="mt-4"
-          onClick={() => {
-            setStatus("loading");
-            setReloadKey((key) => key + 1);
-          }}
-        >
-          Try again
-        </Button>
-      </div>
+      <EmptyState
+        icon={AlertCircle}
+        title="We couldn't load your orders"
+        actions={
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-5"
+            onClick={() => {
+              setStatus("loading");
+              reload();
+            }}
+          >
+            Try again
+          </Button>
+        }
+      >
+        Check your connection and try again.
+      </EmptyState>
     );
   } else if (orders.length === 0) {
-    content = <NoOrdersFallback />;
+    content = (
+      <EmptyState
+        icon={Package}
+        title="No orders yet"
+        actions={
+          <Button asChild className="h-10 rounded-full px-5">
+            <Link to="/shop">Shop shirts</Link>
+          </Button>
+        }
+      >
+        When you place an order, you can track it here.
+      </EmptyState>
+    );
   } else {
-    content = orders.map((order) => (
-      <div key={order._id} className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Order ID: {order.order_id}</h2>
-          <p className="text-sm text-gray-600 mt-1 sm:mt-0">
-            Placed on: {new Date(order.placed_at).toLocaleDateString()}
-          </p>
-        </div>
-        <div className="space-y-4">
-          {order.order_items.map((item) => (
-            <div
-              key={item._id}
-              className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 border-b pb-4 last:border-b-0 last:pb-0"
-            >
-              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                <img
-                  src={item.product.images[0]}
-                  alt={item.product.name}
-                  width={80}
-                  height={80}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-medium text-gray-900">{item.product.name}</h3>
-                <div className="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:space-x-6">
-                  <p className="text-sm text-gray-500">Quantity: {item.quantity}</p>
-                  <p className="text-sm text-gray-500">Price: ₹{item.price.toFixed(0)}</p>
-                  <p className="text-sm font-medium text-gray-900">
-                    Total: ₹{item.totalProductPrice.toFixed(0)}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 mt-2 sm:mt-0">
-                <p className={`text-sm font-medium ${getStatusColor(order?.order_status)}`}>
-                  {order?.order_status}
-                </p>
-                {/* Returns are requested per item on the order's page. */}
-                {order?.order_status === "delivered" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate(`/orders/${order._id}`)}
-                    className="flex items-center space-x-2"
-                  >
-                    <Undo2 className="w-4 h-4" />
-                    <span>Return Order</span>
-                  </Button>
-                )}
-              </div>
-            </div>
+    content = (
+      <>
+        <ul
+          aria-busy={pageLoading}
+          className={cn("space-y-3 transition-opacity duration-200", pageLoading && "opacity-60")}
+        >
+          {orders.map((order) => (
+            <OrderRow key={order._id} order={order} userInfo={userInfo} onPaid={reload} />
           ))}
-        </div>
-        <div className="mt-6 flex flex-col sm:flex-row justify-between items-start sm:items-center">
-          <div>
-            <p className="text-lg font-medium text-gray-900">
-              Total Amount: ₹{order.total_price_with_discount.toFixed(2)}
-            </p>
-            <p className="text-sm text-gray-600">Payment Method: {order?.payment_method}</p>
-            <p className="text-sm text-gray-600">Payment Status: {order?.payment_status}</p>
-          </div>
-          <div className="flex flex-wrap gap-3 mt-4 sm:mt-0">
-            <Button variant="default" onClick={() => navigate(`/orders/${order._id}`)}>
-              View Details
-            </Button>
-            {order?.payment_status === "Failed" && (
-              <RetryPayment
-                amount={order?.total_price_with_discount.toFixed(0)}
-                buttonName="Pay Now"
-                userInfo={userInfo}
-                orderId={order._id}
-                onPaid={reloadOrders}
-              />
-            )}
-          </div>
-        </div>
-      </div>
-    ));
+        </ul>
+        <ShopPagination page={page} totalPages={totalPages} onPageChange={changePage} />
+      </>
+    );
   }
 
   return (
-    <div className="mx-auto p-8 bg-gray-50">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-4">
-        <ol className="flex items-center space-x-2">
-          <li className="flex items-center">
-            <Link
-              to="/"
-              className="text-gray-500 hover:text-gray-900 flex items-center transition-colors duration-200"
-            >
-              <House className="w-5 h-5" />
-              <span className="sr-only">Home</span>
-            </Link>
-          </li>
-          <li className="flex items-center">
-            <ChevronRight className="w-5 h-5" />
-          </li>
-          <li>
-            <Link
-              to="/profile"
-              className="text-gray-500 hover:text-gray-900 transition-colors duration-200"
-            >
-              Account
-            </Link>
-          </li>
-          <li className="flex items-center">
-            <ChevronRight className="w-5 h-5" />
-          </li>
-          <li>
-            <span className="text-gray-900 font-medium" aria-current="page">
-              My Orders
-            </span>
-          </li>
-        </ol>
-      </nav>
-
-      {/* Header */}
-      <div ref={listTopRef} className="flex justify-between items-center mb-6 scroll-mt-24">
-        <h1 className="text-2xl font-bold text-gray-900">My Orders</h1>
-        {userInfo?.name && <div className="text-gray-600">Welcome, {userInfo.name}</div>}
-      </div>
-
-      {/* Orders List */}
-      <div
-        aria-busy={status === "loading" || pageLoading}
-        className={cn("space-y-8 transition-opacity duration-200", pageLoading && "opacity-60")}
+    <div ref={listTopRef} className="scroll-mt-24">
+      <AccountSection
+        title="My orders"
+        description="Track orders, get invoices and request returns."
       >
         {content}
-      </div>
-
-      {status === "ready" && totalPages > 1 && (
-        <Pagination className="mt-8">
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                onClick={() => handlePageChange(currentPage - 1)}
-                aria-disabled={currentPage === 1}
-                className={cn("cursor-pointer", currentPage === 1 && disabledLink)}
-              />
-            </PaginationItem>
-            {Array.from({ length: totalPages }, (_, index) => (
-              <PaginationItem key={index}>
-                <PaginationLink
-                  onClick={() => handlePageChange(index + 1)}
-                  isActive={currentPage === index + 1}
-                  className="cursor-pointer"
-                >
-                  {index + 1}
-                </PaginationLink>
-              </PaginationItem>
-            ))}
-            <PaginationItem>
-              <PaginationNext
-                onClick={() => handlePageChange(currentPage + 1)}
-                aria-disabled={currentPage === totalPages}
-                className={cn("cursor-pointer", currentPage === totalPages && disabledLink)}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
-      )}
+      </AccountSection>
     </div>
   );
 }

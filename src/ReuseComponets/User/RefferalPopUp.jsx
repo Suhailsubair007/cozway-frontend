@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { CheckCircle, Gift, Loader2, X } from "lucide-react";
 import {
   Dialog,
@@ -23,7 +23,7 @@ export default function RefferalPopUp({ seen, isOpen, onClose }) {
     setError("");
     try {
       await axiosInstance.post("/users/refferal", { code: referralCode.trim(), seen });
-      toast.success("Referral code applied.");
+      notify.success("Referral code applied.");
       onClose();
     } catch (err) {
       console.error("Error applying referral code:", err);

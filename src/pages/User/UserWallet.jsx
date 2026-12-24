@@ -1,7 +1,8 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { toast } from "sonner";
+import { Link } from "react-router-dom";
+import { notify } from "@/lib/notify";
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,13 @@ const toWallet = (wallet) => ({
     (a, b) => new Date(b.transaction_date) - new Date(a.transaction_date)
   ),
 });
+
+// Refunds and order payments carry the order they belong to; a credit
+// without one is money added or a referral reward.
+const describe = (credit, orderId) => {
+  if (orderId) return credit ? "Refund" : "Order payment";
+  return credit ? "Money added" : "Money used";
+};
 
 const formatDate = (value) =>
   new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -38,7 +46,17 @@ function TransactionRow({ transaction }) {
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">{credit ? "Money added" : "Money used"}</p>
+        <p className="text-sm font-medium text-foreground">
+          {describe(credit, transaction.order_id)}
+          {transaction.order_id && (
+            <Link
+              to={`/profile/orders/${transaction.order_id}`}
+              className="ml-2 rounded text-xs font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              View order
+            </Link>
+          )}
+        </p>
         <p className="text-xs text-muted-foreground">
           {formatDate(transaction.transaction_date)}
           {status && status !== "completed" && <span className="capitalize"> · {status}</span>}
@@ -100,10 +118,10 @@ export default function UserWallet() {
       const { data } = await axiosInstance.post("/users/wallet", { userId, amount });
       setWallet(toWallet(data.wallet));
       setIsPopupOpen(false);
-      toast.success(`${formatPrice(amount)} added to your wallet`);
+      notify.success(`${formatPrice(amount)} added to your wallet`);
     } catch (error) {
       console.error("Error adding funds:", error);
-      toast.error(error.response?.data?.message ?? "Couldn't add money. Please try again.");
+      notify.error(error.response?.data?.message ?? "Couldn't add money. Please try again.");
     }
   };
 

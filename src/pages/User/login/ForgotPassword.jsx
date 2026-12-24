@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Loader2 } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export default function ForgotPassword() {
       try {
         await sendCode(email.trim());
         setIsOTPDialogOpen(true);
-        toast.success("We've sent a code to your email.");
+        notify.success("We've sent a code to your email.");
       } catch (error) {
         console.error("Error sending OTP:", error);
         formik.setFieldError(
@@ -47,10 +47,10 @@ export default function ForgotPassword() {
       await axiosInstance.post("/users/verify", { email, otp });
       setIsOTPDialogOpen(false);
       navigate("/reset-password", { state: { email } });
-      toast.success("Code verified. Choose a new password.");
+      notify.success("Code verified. Choose a new password.");
     } catch (error) {
       console.error("Error verifying OTP:", error);
-      toast.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
+      notify.error(error.response?.data?.message ?? "That code didn't work. Please try again.");
     } finally {
       setVerifying(false);
     }
@@ -59,10 +59,10 @@ export default function ForgotPassword() {
   const resendOtp = async () => {
     try {
       await sendCode(formik.values.email.trim());
-      toast.success("We've sent a new code.");
+      notify.success("We've sent a new code.");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      toast.error("Couldn't resend the code. Please try again.");
+      notify.error("Couldn't resend the code. Please try again.");
     }
   };
 

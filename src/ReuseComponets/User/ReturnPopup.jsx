@@ -1,99 +1,110 @@
-/* eslint-disable react/prop-types */
-import { useState } from "react"
+/* eslint-disable react/prop-types, react-refresh/only-export-components */
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Loader2, Send } from 'lucide-react'
+} from "@/components/ui/select";
 
-export default function ReturnPopup({ open, onOpenChange, onSubmit }) {
-  const [reason, setReason] = useState("")
-  const [comments, setComments] = useState("")
-  const [submitting, setSubmitting] = useState(false)
+// The values are what the backend stores; the order's page shows the labels.
+export const RETURN_REASONS = [
+  { value: "wrong-size", label: "Wrong size" },
+  { value: "defective", label: "Damaged or defective" },
+  { value: "not-as-described", label: "Not as described" },
+  { value: "changed-mind", label: "Changed my mind" },
+];
 
-  // onSubmit resolves to false when the request failed: then the form keeps
-  // what the customer typed so they can try again.
+// Asks why an item is going back. onSubmit(reason, comments) resolves to false
+// when the request failed: then the form keeps what the customer typed.
+export default function ReturnPopup({ open, onOpenChange, onSubmit, itemName }) {
+  const [reason, setReason] = useState("");
+  const [comments, setComments] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
   const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!reason || submitting) return
-    setSubmitting(true)
+    e.preventDefault();
+    if (!reason || submitting) return;
+    setSubmitting(true);
     try {
-      const ok = await onSubmit(reason, comments)
+      const ok = await onSubmit(reason, comments);
       if (ok !== false) {
-        setReason("")
-        setComments("")
+        setReason("");
+        setComments("");
       }
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
-  }
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px] bg-background text-foreground border-2 border-border">
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold">Return Product</DialogTitle>
+          <DialogTitle>Return item</DialogTitle>
+          <DialogDescription>
+            {itemName
+              ? `Tell us why you're returning ${itemName}.`
+              : "Tell us why you're returning this item."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="reason" className="text-sm font-medium">
-              Reason for Return
-            </Label>
-            <Select onValueChange={setReason} value={reason}>
-              <SelectTrigger id="reason" className="w-full border-2 border-input">
-                <SelectValue placeholder="Select a reason" />
+            <Label htmlFor="return-reason">Reason</Label>
+            <Select value={reason} onValueChange={setReason} disabled={submitting}>
+              <SelectTrigger id="return-reason" className="h-10">
+                <SelectValue placeholder="Choose a reason" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="wrong-size">Wrong Size</SelectItem>
-                <SelectItem value="defective">Defective Product</SelectItem>
-                <SelectItem value="not-as-described">Not as Described</SelectItem>
-                <SelectItem value="changed-mind">Changed My Mind</SelectItem>
+                {RETURN_REASONS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="comments" className="text-sm font-medium">
-              Additional Comments
-            </Label>
+            <Label htmlFor="return-comments">Details (optional)</Label>
             <Textarea
-              id="comments"
+              id="return-comments"
               value={comments}
               onChange={(e) => setComments(e.target.value)}
-              className="min-h-[100px] border-2 border-input"
-              placeholder="Please provide any additional details..."
+              disabled={submitting}
+              className="min-h-[96px] resize-none"
+              placeholder="Anything that helps us sort it out quickly"
             />
           </div>
-          <div className="flex justify-end space-x-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="gap-2 pt-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting}
+            >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!reason || submitting}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {submitting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Send className="mr-2 h-4 w-4" />
-              )}
-              Submit Return Request
+            <Button type="submit" className="rounded-full sm:ml-2" disabled={!reason || submitting}>
+              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? "Sending…" : "Request return"}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

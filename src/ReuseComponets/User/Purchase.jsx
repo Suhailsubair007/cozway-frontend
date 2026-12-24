@@ -1,20 +1,21 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
-  ChevronRight,
+  Banknote,
   Heart,
-  Home,
   Loader2,
-  MessageSquare,
   PackageSearch,
-  Star,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
   X,
+  ZoomIn,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { cn } from "@/lib/utils";
 import { notifyCountsChanged } from "@/utils/storeEvents";
@@ -26,10 +27,13 @@ import {
   optionLabel,
 } from "@/utils/productOptions";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -40,48 +44,171 @@ import {
 } from "@/components/ui/breadcrumb";
 import EmptyState from "./EmptyState";
 import RelatedProducts from "./RelatedProduct";
+import ProductReviews, { Stars } from "./ProductReviews";
+import { useProductReviews } from "./useProductReviews";
 import { finalPrice, formatPrice } from "./shop/productDisplay";
 
 const LOW_STOCK = 5;
-const pageClass = "container mx-auto px-4 pb-12 pt-4 sm:px-6 sm:pt-6 lg:px-8";
-const actionButton = "h-12 w-full sm:max-w-sm";
+// The backend refuses cash on delivery above this total (orderController).
+const COD_LIMIT = 1200;
+const pageClass = "container mx-auto px-4 pb-16 pt-4 sm:px-6 sm:pt-6 lg:px-8";
+const gridClass =
+  "grid gap-8 md:grid-cols-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14";
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+const PERKS = [
+  { icon: Truck, text: "Free delivery on every order" },
+  { icon: Banknote, text: `Cash on delivery on orders up to ${formatPrice(COD_LIMIT)}` },
+  { icon: ShieldCheck, text: "Secure payment with UPI, cards and net banking" },
+];
 
 // Same layout as the loaded page (breadcrumb, gallery, info column), so
 // nothing moves when the product arrives.
 function ProductSkeleton() {
   return (
     <div className={pageClass} aria-busy="true" aria-label="Loading product">
-      <Skeleton className="mb-6 h-5 w-48" />
-      <div className="grid gap-8 md:grid-cols-2 lg:gap-12">
+      <Skeleton className="mb-6 h-4 w-56" />
+      <div className={gridClass}>
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
-          <div className="flex gap-2 sm:flex-col">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="aspect-[3/4] w-16 rounded-md sm:w-20" />
-            ))}
-          </div>
-          <Skeleton className="aspect-[3/4] min-w-0 flex-1 rounded-xl" />
-        </div>
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-9 w-3/4" />
-          </div>
-          <Skeleton className="h-8 w-40" />
-          <div className="space-y-3">
-            <Skeleton className="h-5 w-24" />
-            <div className="flex gap-1">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="h-12 w-12" />
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-col gap-3">
+          <div className="flex gap-2 sm:flex-col sm:gap-3">
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className={actionButton} />
+              <Skeleton key={i} className="aspect-[3/4] w-16 rounded-lg sm:w-20" />
             ))}
           </div>
+          <Skeleton className="aspect-[3/4] min-w-0 flex-1 rounded-2xl" />
+        </div>
+        <div>
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="mt-2 h-8 w-3/4" />
+          <Skeleton className="mt-4 h-7 w-44" />
+          <Skeleton className="mt-8 h-4 w-16" />
+          <div className="mt-3 flex gap-2">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-11 w-14 rounded-full" />
+            ))}
+          </div>
+          <div className="mt-8 flex gap-3">
+            <Skeleton className="h-12 flex-1 rounded-full" />
+            <Skeleton className="h-12 w-12 rounded-full" />
+          </div>
+          <Skeleton className="mt-6 h-[116px] rounded-xl" />
         </div>
       </div>
+    </div>
+  );
+}
+
+function Gallery({ name, images, selected, onSelect, onZoom }) {
+  const mainImage = images[selected] ?? images[0];
+  return (
+    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
+      {images.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto sm:flex-col sm:gap-3 sm:overflow-visible">
+          {images.map((img, index) => (
+            <button
+              key={`${index}-${img}`}
+              type="button"
+              onClick={() => onSelect(index)}
+              aria-label={`Show photo ${index + 1}`}
+              aria-pressed={selected === index}
+              className={cn(
+                "aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-lg bg-muted transition sm:w-20",
+                selected === index
+                  ? "ring-2 ring-foreground ring-offset-2"
+                  : "opacity-70 hover:opacity-100",
+                focusRing
+              )}
+            >
+              <img
+                src={img}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={onZoom}
+        aria-label="Zoom in on the photo"
+        className={cn(
+          "group relative aspect-[3/4] min-w-0 flex-1 cursor-zoom-in overflow-hidden rounded-2xl bg-muted",
+          focusRing
+        )}
+      >
+        {mainImage && (
+          <img
+            src={mainImage}
+            alt={name}
+            // React 18 only passes the lowercase spelling through to the <img>.
+            // eslint-disable-next-line react/no-unknown-property
+            fetchpriority="high"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        )}
+        <span className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-foreground shadow-sm transition-opacity group-hover:opacity-100 sm:opacity-0">
+          <ZoomIn className="h-4 w-4" aria-hidden="true" />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function SizePicker({ sizes, selected, onSelect, showError }) {
+  const selectedStock = sizes.find((s) => s.size === selected)?.stock;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-4">
+        <p id="size-label" className="text-sm font-medium text-foreground">
+          Size
+          {selected && <span className="font-normal text-muted-foreground">: {selected}</span>}
+        </p>
+      </div>
+      <div role="group" aria-labelledby="size-label" className="mt-3 flex flex-wrap gap-2">
+        {sizes.map(({ size, stock }) => {
+          const soldOut = stock === 0;
+          const isSelected = selected === size;
+          return (
+            <button
+              key={size}
+              type="button"
+              onClick={() => onSelect(size)}
+              disabled={soldOut}
+              aria-pressed={isSelected}
+              aria-label={soldOut ? `${size}, out of stock` : `Size ${size}`}
+              className={cn(
+                "h-11 min-w-[3.25rem] rounded-full border px-4 text-sm font-medium transition-colors",
+                isSelected
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-input text-foreground hover:border-foreground",
+                "disabled:pointer-events-none disabled:text-muted-foreground disabled:line-through disabled:opacity-50",
+                showError && !selected && "border-destructive/60",
+                focusRing
+              )}
+            >
+              {size}
+            </button>
+          );
+        })}
+      </div>
+      {showError && !selected ? (
+        <p className="mt-2.5 text-xs font-medium text-destructive" role="alert">
+          Select a size to add this shirt to your cart.
+        </p>
+      ) : (
+        selectedStock > 0 &&
+        selectedStock <= LOW_STOCK && (
+          <p className="mt-2.5 text-xs font-medium text-warning">
+            Only {selectedStock} left in this size
+          </p>
+        )
+      )}
     </div>
   );
 }
@@ -93,13 +220,15 @@ function ProductDetail({ id }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedSize, setSelectedSize] = useState(null);
-  const [isInCart, setIsInCart] = useState(false);
+  const [sizeError, setSizeError] = useState(false);
+  // Sizes of this shirt known to be in the cart, so switching sizes never
+  // shows another size's "Go to cart".
+  const [cartSizes, setCartSizes] = useState([]);
   const [inWishlist, setInWishlist] = useState(false);
   const [cartPending, setCartPending] = useState(false);
   const [wishlistPending, setWishlistPending] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
-  const [userRating, setUserRating] = useState(0);
-  const [reviewContent, setReviewContent] = useState("");
+  const reviews = useProductReviews(id);
 
   // This component is mounted afresh for each product (see ProductPage), so
   // every request here belongs to one product; leaving cancels it.
@@ -131,6 +260,15 @@ function ProductDetail({ id }) {
     return () => controller.abort();
   }, [userId, id]);
 
+  const markInCart = useCallback(
+    (size, inCart) =>
+      setCartSizes((current) =>
+        inCart ? [...new Set([...current, size])] : current.filter((s) => s !== size)
+      ),
+    []
+  );
+  const isInCart = Boolean(selectedSize) && cartSizes.includes(selectedSize);
+
   // Whether the chosen size is already in the cart: one request per size,
   // and only once a size is chosen.
   useEffect(() => {
@@ -141,12 +279,12 @@ function ProductDetail({ id }) {
         params: { userId, productId: id, size: selectedSize },
         signal: controller.signal,
       })
-      .then((response) => setIsInCart(Boolean(response.data.inCart)))
+      .then((response) => markInCart(selectedSize, Boolean(response.data.inCart)))
       .catch((error) => {
         if (!controller.signal.aborted) console.error("Failed to fetch cart details:", error);
       });
     return () => controller.abort();
-  }, [userId, id, selectedSize]);
+  }, [userId, id, selectedSize, markInCart]);
 
   useEffect(() => {
     if (!isZoomOpen) return undefined;
@@ -157,14 +295,19 @@ function ProductDetail({ id }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isZoomOpen]);
 
+  const selectSize = (size) => {
+    setSelectedSize(size);
+    setSizeError(false);
+  };
+
   const handleAddToCart = async () => {
     if (!selectedSize) {
-      toast.warning("You must choose a size before adding to cart.");
+      setSizeError(true);
       return;
     }
     const sizeInfo = product.sizes.find((sizeObj) => sizeObj.size === selectedSize);
     if (!sizeInfo) {
-      toast.error("Selected size is not available.");
+      notify.error("Selected size is not available.");
       return;
     }
 
@@ -183,16 +326,24 @@ function ProductDetail({ id }) {
       });
 
       if (response.status === 200) {
-        setIsInCart(true);
+        markInCart(selectedSize, true);
         notifyCountsChanged();
-        toast.success("The product has been added to your cart.");
+        notify.success("Added to your cart", {
+          item: {
+            image: product.images?.[0],
+            name: product.name,
+            meta: `Size ${selectedSize} · ${formatPrice(finalPrice(product))}`,
+          },
+          dismissLabel: "Continue shopping",
+          action: { label: "View cart", onClick: () => navigate("/cart") },
+        });
       } else if (response.data.message === "Product is already in cart") {
-        setIsInCart(true);
-        toast.warning("This item is already in your cart.");
+        markInCart(selectedSize, true);
+        notify.warning("This size is already in your cart.");
       }
     } catch (error) {
       console.error("Failed to add product to cart:", error);
-      toast.error(error.response?.data?.message ?? "Couldn't add it to your cart. Please try again.");
+      notify.error(error.response?.data?.message ?? "Couldn't add it to your cart. Please try again.");
     } finally {
       setCartPending(false);
     }
@@ -209,11 +360,11 @@ function ProductDetail({ id }) {
       if (response.status === 200) {
         setInWishlist(adding);
         notifyCountsChanged();
-        toast.success(adding ? "Item added to your wishlist!" : "Item removed from your wishlist!");
+        notify.success(adding ? "Added to your wishlist" : "Removed from your wishlist");
       }
     } catch (error) {
       console.error("Wishlist update failed:", error);
-      toast.error(
+      notify.error(
         error.response?.data?.message ??
           error.response?.data?.error ??
           "Couldn't update your wishlist. Please try again."
@@ -221,12 +372,6 @@ function ProductDetail({ id }) {
     } finally {
       setWishlistPending(false);
     }
-  };
-
-  const handleSubmitReview = (e) => {
-    e.preventDefault();
-    setUserRating(0);
-    setReviewContent("");
   };
 
   if (status === "loading") return <ProductSkeleton />;
@@ -270,11 +415,11 @@ function ProductDetail({ id }) {
   const listPrice = Math.max(Number(price) || 0, final);
   const discount = listPrice > final ? Math.round(((listPrice - final) / listPrice) * 100) : 0;
   const mainImage = images[selectedImage] ?? images[0];
+  const soldOut = product.totalStock === 0;
 
   // Shirt details for the Specifications list; older products may not have
   // colour, fabric, pattern or collar yet, so empty ones are left out.
   const specifications = [
-    { label: "Category", value: category?.name },
     { label: "Fabric", value: product.fabric && optionLabel(FABRIC_OPTIONS, product.fabric) },
     {
       label: "Colour",
@@ -287,96 +432,106 @@ function ProductDetail({ id }) {
     { label: "Sleeve", value: product.sleeve },
   ].filter((item) => item.value);
 
+  let cartButton;
+  if (soldOut) {
+    cartButton = (
+      <Button className="h-12 flex-1 rounded-full text-[15px]" disabled>
+        Out of stock
+      </Button>
+    );
+  } else if (isInCart) {
+    cartButton = (
+      <Button className="h-12 flex-1 rounded-full text-[15px]" onClick={() => navigate("/cart")}>
+        <ShoppingBag className="mr-2 h-4 w-4" aria-hidden="true" />
+        Go to cart
+      </Button>
+    );
+  } else {
+    cartButton = (
+      <Button
+        className="h-12 flex-1 rounded-full text-[15px]"
+        onClick={handleAddToCart}
+        disabled={cartPending}
+      >
+        {cartPending ? (
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <ShoppingBag className="mr-2 h-4 w-4" aria-hidden="true" />
+        )}
+        Add to cart
+      </Button>
+    );
+  }
+
   return (
     <>
       <div className={pageClass}>
-        <Breadcrumb className="mb-6">
-          <BreadcrumbList>
+        <Breadcrumb className="mb-5 sm:mb-6">
+          <BreadcrumbList className="text-xs sm:text-sm">
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to="/">
-                  <Home className="h-4 w-4" aria-hidden="true" />
-                  <span className="sr-only">Home</span>
-                </Link>
+                <Link to="/">Home</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
-            <BreadcrumbSeparator>
-              <ChevronRight className="h-4 w-4" />
-            </BreadcrumbSeparator>
+            <BreadcrumbSeparator />
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
                 <Link to="/shop">Shop</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
-            <BreadcrumbSeparator>
-              <ChevronRight className="h-4 w-4" />
-            </BreadcrumbSeparator>
-            <BreadcrumbItem>
+            {category?.name && (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbLink asChild>
+                    <Link to={`/shop?categories=${category._id}`}>{category.name}</Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+              </>
+            )}
+            <BreadcrumbSeparator className="hidden sm:block" />
+            <BreadcrumbItem className="hidden min-w-0 sm:inline-flex">
               <BreadcrumbPage className="line-clamp-1">{name}</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
 
-        <div className="grid gap-8 md:grid-cols-2 lg:gap-12">
-          {/* Gallery: thumbnails beside the photo from small screens up, under it on phones */}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
-            {images.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto sm:flex-col sm:overflow-visible">
-                {images.map((img, index) => (
-                  <button
-                    key={`${index}-${img}`}
-                    type="button"
-                    onClick={() => setSelectedImage(index)}
-                    aria-label={`Show photo ${index + 1}`}
-                    aria-pressed={selectedImage === index}
-                    className={cn(
-                      "aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-md border-2 bg-muted transition-colors sm:w-20",
-                      selectedImage === index
-                        ? "border-foreground"
-                        : "border-transparent hover:border-muted-foreground/40"
-                    )}
-                  >
-                    <img
-                      src={img}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
+        <div className={gridClass}>
+          <Gallery
+            name={name}
+            images={images}
+            selected={selectedImage}
+            onSelect={setSelectedImage}
+            onZoom={() => setIsZoomOpen(true)}
+          />
+
+          <div className="min-w-0">
+            {category?.name && (
+              <p className="text-sm text-muted-foreground">{category.name}</p>
             )}
-            <button
-              type="button"
-              onClick={() => setIsZoomOpen(true)}
-              aria-label="Zoom in on the photo"
-              className="relative aspect-[3/4] min-w-0 flex-1 cursor-zoom-in overflow-hidden rounded-xl bg-muted"
-            >
-              {mainImage && (
-                <img
-                  src={mainImage}
-                  alt={name}
-                  // React 18 only passes the lowercase spelling through to the <img>.
-                  // eslint-disable-next-line react/no-unknown-property
-                  fetchpriority="high"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              )}
-            </button>
-          </div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-[28px] sm:leading-tight">
+              {name}
+            </h1>
+            {reviews.summary?.count > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById("reviews")?.scrollIntoView({ behavior: "smooth" })
+                }
+                className={cn("mt-2 inline-flex items-center gap-2 rounded text-sm", focusRing)}
+              >
+                <Stars value={reviews.summary.average} size="h-3.5 w-3.5" />
+                <span className="font-medium text-foreground">
+                  {reviews.summary.average.toFixed(1)}
+                </span>
+                <span className="text-muted-foreground underline underline-offset-4">
+                  {reviews.summary.count} {reviews.summary.count === 1 ? "review" : "reviews"}
+                </span>
+              </button>
+            )}
 
-          <div className="space-y-5">
-            <div>
-              {category?.name && (
-                <p className="text-sm text-muted-foreground">{category.name}</p>
-              )}
-              <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{name}</h1>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-2xl font-semibold">{formatPrice(final)}</p>
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="text-2xl font-semibold text-foreground">{formatPrice(final)}</p>
               {discount > 0 && (
                 <>
                   <span className="text-base text-muted-foreground line-through">
@@ -387,160 +542,108 @@ function ProductDetail({ id }) {
                 </>
               )}
             </div>
+            <p className="mt-1 text-xs text-muted-foreground">Inclusive of all taxes</p>
 
-            {product.totalStock === 0 ? (
-              <p className="font-semibold text-destructive">Out of stock</p>
-            ) : (
-              product.totalStock < LOW_STOCK && (
-                <p className="font-semibold text-warning">Only {product.totalStock} left in stock</p>
-              )
-            )}
-
-            <div>
-              <p className="mb-3 font-semibold">Select size:</p>
-              <div className="flex flex-wrap gap-1">
-                {sizes.map((sizeObj) => (
-                  <Button
-                    key={sizeObj.size}
-                    variant={selectedSize === sizeObj.size ? "default" : "outline"}
-                    className="h-12 w-12"
-                    onClick={() => setSelectedSize(sizeObj.size)}
-                    disabled={sizeObj.stock === 0}
-                    aria-pressed={selectedSize === sizeObj.size}
-                  >
-                    {sizeObj.size}
-                  </Button>
-                ))}
-              </div>
+            <div className="mt-8">
+              {soldOut ? (
+                <p className="text-sm font-medium text-destructive">
+                  This shirt is out of stock in every size.
+                </p>
+              ) : (
+                <SizePicker
+                  sizes={sizes}
+                  selected={selectedSize}
+                  onSelect={selectSize}
+                  showError={sizeError}
+                />
+              )}
             </div>
 
-            <div className="flex flex-col gap-3">
+            <div className="mt-6 flex gap-3">
+              {cartButton}
               <Button
-                className={actionButton}
-                onClick={handleAddToCart}
-                disabled={product.totalStock === 0 || isInCart || cartPending}
-              >
-                {cartPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                Add to Cart
-              </Button>
-              <Button className={actionButton} onClick={() => navigate("/cart")} disabled={!isInCart}>
-                Go to Cart
-              </Button>
-              <Button
-                onClick={handleWishlistClick}
                 variant="outline"
-                className={actionButton}
+                size="icon"
+                onClick={handleWishlistClick}
                 disabled={wishlistPending}
+                aria-pressed={inWishlist}
+                aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
+                className="h-12 w-12 shrink-0 rounded-full"
               >
                 {wishlistPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 ) : (
                   <Heart
-                    className={cn("mr-2 h-4 w-4", inWishlist && "fill-red-500 text-red-500")}
+                    className={cn("h-5 w-5", inWishlist && "fill-red-500 text-red-500")}
                     aria-hidden="true"
                   />
                 )}
-                {inWishlist ? "Remove from Wishlist" : "Add to Wishlist"}
               </Button>
             </div>
-          </div>
-        </div>
 
-        <div className="mx-auto mt-10 max-w-4xl">
-          <Tabs defaultValue="details" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="details">Product Details</TabsTrigger>
-              <TabsTrigger value="reviews">Rating & Reviews</TabsTrigger>
-            </TabsList>
-            <TabsContent value="details">
-              <Card>
-                <CardContent className="space-y-8 p-6">
-                  <section>
-                    <h3 className="mb-3 text-2xl font-semibold">Description</h3>
-                    <p className="text-gray-700">{description}</p>
-                  </section>
+            <ul className="mt-6 space-y-3 rounded-xl bg-neutral-50 p-4 text-sm text-foreground/80">
+              {PERKS.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-3">
+                  <Icon className="h-4 w-4 shrink-0 text-foreground/70" aria-hidden="true" />
+                  {text}
+                </li>
+              ))}
+            </ul>
 
+            <Accordion type="multiple" defaultValue={["details"]} className="mt-6 border-t">
+              <AccordionItem value="details">
+                <AccordionTrigger className="text-sm font-semibold hover:no-underline">
+                  Product details
+                </AccordionTrigger>
+                <AccordionContent>
+                  {description && (
+                    <p className="leading-relaxed text-muted-foreground">{description}</p>
+                  )}
                   {specifications.length > 0 && (
-                    <section>
-                      <h3 className="mb-4 text-xl font-semibold">Specifications</h3>
-                      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-                        {specifications.map(({ label, value, swatch }) => (
-                          <div key={label} className="border-b pb-3">
-                            <dt className="text-xs uppercase tracking-wide text-gray-500">{label}</dt>
-                            <dd className="mt-1 flex items-center gap-2 font-medium text-gray-900">
-                              {swatch && (
-                                <span
-                                  className="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"
-                                  style={{ background: swatch }}
-                                  aria-hidden="true"
-                                />
-                              )}
-                              {value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-                  )}
-
-                  {product.care && (
-                    <section>
-                      <h3 className="mb-2 text-xl font-semibold">Care</h3>
-                      <p className="text-gray-700">{product.care}</p>
-                    </section>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="reviews">
-              <Card>
-                <CardContent className="p-6">
-                  <h3 className="mb-4 text-2xl font-semibold">Customer Reviews</h3>
-                  <p>No reviews yet.</p>
-                  <div className="mt-8">
-                    <h3 className="mb-4 text-2xl font-semibold">Write a Review</h3>
-                    <form onSubmit={handleSubmitReview} className="space-y-4">
-                      <div>
-                        <p className="mb-1 block text-sm font-medium text-gray-700">Your Rating</p>
-                        <div className="flex gap-1">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <Button
-                              key={star}
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              aria-label={`${star} star${star === 1 ? "" : "s"}`}
-                              aria-pressed={userRating >= star}
-                              className={cn("p-1", userRating >= star ? "text-yellow-400" : "text-gray-300")}
-                              onClick={() => setUserRating(star)}
-                            >
-                              <Star className="h-5 w-5 fill-current" aria-hidden="true" />
-                            </Button>
-                          ))}
+                    <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3">
+                      {specifications.map(({ label, value, swatch }) => (
+                        <div key={label}>
+                          <dt className="text-xs text-muted-foreground">{label}</dt>
+                          <dd className="mt-0.5 flex items-center gap-2 font-medium text-foreground">
+                            {swatch && (
+                              <span
+                                className="inline-block h-3 w-3 rounded-full border border-black/10"
+                                style={{ background: swatch }}
+                                aria-hidden="true"
+                              />
+                            )}
+                            {value}
+                          </dd>
                         </div>
-                      </div>
-                      <div>
-                        <label htmlFor="review" className="mb-1 block text-sm font-medium text-gray-700">
-                          Your Review
-                        </label>
-                        <Textarea
-                          id="review"
-                          placeholder="Write your review here..."
-                          value={reviewContent}
-                          onChange={(e) => setReviewContent(e.target.value)}
-                          rows={4}
-                        />
-                      </div>
-                      <Button type="submit" disabled={userRating === 0 || reviewContent.trim() === ""}>
-                        <MessageSquare className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Submit Review
-                      </Button>
-                    </form>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
+                      ))}
+                    </dl>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+              {product.care && (
+                <AccordionItem value="care">
+                  <AccordionTrigger className="text-sm font-semibold hover:no-underline">
+                    Care
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <p className="leading-relaxed text-muted-foreground">{product.care}</p>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              <AccordionItem value="delivery">
+                <AccordionTrigger className="text-sm font-semibold hover:no-underline">
+                  Delivery &amp; returns
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p className="leading-relaxed text-muted-foreground">
+                    Delivery is free on every order. Cash on delivery is available on orders up to{" "}
+                    {formatPrice(COD_LIMIT)}. Once your order is delivered, you can request a
+                    return from its order details.
+                  </p>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
         </div>
       </div>
 
@@ -553,26 +656,28 @@ function ProductDetail({ id }) {
             role="dialog"
             aria-modal="true"
             aria-label={`${name}, enlarged photo`}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
             onClick={() => setIsZoomOpen(false)}
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
+              initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
+              exit={{ scale: 0.95, opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="relative max-h-[90vh] w-full max-w-[min(90vw,36rem)] overflow-hidden rounded-xl"
+              className="relative max-h-[90vh] w-full max-w-[min(90vw,36rem)] overflow-hidden rounded-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <Button
-                variant="ghost"
-                size="icon"
+              <button
+                type="button"
                 aria-label="Close"
-                className="absolute right-2 top-2 z-10 text-white hover:bg-white/10 hover:text-gray-200"
+                className={cn(
+                  "absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-foreground shadow-sm hover:bg-white",
+                  focusRing
+                )}
                 onClick={() => setIsZoomOpen(false)}
               >
-                <X className="h-6 w-6" aria-hidden="true" />
-              </Button>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
               {/* Hover zooms with a CSS transform: no re-render on mouse move. */}
               <img
                 src={mainImage}
@@ -584,13 +689,14 @@ function ProductDetail({ id }) {
         )}
       </AnimatePresence>
 
+      <ProductReviews productId={id} productName={name} reviews={reviews} />
       <RelatedProducts categoryId={category?._id} excludeId={id} />
     </>
   );
 }
 
-// A new product id mounts a fresh ProductDetail: the old product, chosen size,
-// photo and review draft never carry over to the next one.
+// A new product id mounts a fresh ProductDetail: the old product, chosen size
+// and photo never carry over to the next one.
 export default function ProductPage() {
   const { id } = useParams();
   return <ProductDetail key={id} id={id} />;

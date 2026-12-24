@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { saveAs } from "file-saver";
 import {
   CalendarRange,
@@ -209,7 +209,7 @@ export default function SalesReport() {
 
   const downloadReport = async (format, mimeType, extension) => {
     if (!canLoad) {
-      toast.error("Apply a date range first.");
+      notify.error("Apply a date range first.");
       return;
     }
     if (downloadingRef.current) return;
@@ -227,10 +227,10 @@ export default function SalesReport() {
         new Blob([response.data], { type: mimeType }),
         `cozway-sales-report-${periodPart}-${today}.${extension}`
       );
-      toast.success(`Sales report downloaded as ${extension === "pdf" ? "PDF" : "Excel"}.`);
+      notify.success(`Sales report downloaded as ${extension === "pdf" ? "PDF" : "Excel"}.`);
     } catch (error) {
       console.error(error);
-      toast.error(await blobErrorMessage(error, "Failed to download the report."));
+      notify.error(await blobErrorMessage(error, "Failed to download the report."));
     } finally {
       downloadingRef.current = false;
       setDownloading(null);

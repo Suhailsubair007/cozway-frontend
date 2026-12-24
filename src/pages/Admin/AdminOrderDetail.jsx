@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -205,7 +205,7 @@ export default function AdminOrderDetail() {
       } catch (error) {
         console.error("Error fetching order:", error);
         if (silent) {
-          toast.error("Couldn't refresh this order. Reload the page to see the latest status.");
+          notify.error("Couldn't refresh this order. Reload the page to see the latest status.");
           return;
         }
         const status = error.response?.status;
@@ -239,13 +239,13 @@ export default function AdminOrderDetail() {
         itemId: item._id,
       });
       await fetchOrderDetail({ silent: true });
-      toast.success(
+      notify.success(
         `${item.product?.name ?? "Item"} marked as ${formatLabel(newStatus).toLowerCase()}.`
       );
       setIsConfirmOpen(false);
     } catch (error) {
       console.error("Error updating order status:", error);
-      toast.error(
+      notify.error(
         error.response?.data?.error || "Couldn't update the item status. Try again."
       );
       setIsConfirmOpen(false);

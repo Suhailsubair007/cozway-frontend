@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import PageHeader from "@/ReuseComponets/Admin/common/PageHeader";
 import ProductForm from "@/ReuseComponets/Admin/product/ProductForm";
@@ -23,7 +23,7 @@ export default function AddProduct() {
       images = await uploadProductImages(values.images, onUploadProgress);
     } catch (error) {
       console.error("Error uploading image:", error);
-      toast.error("An image failed to upload. Please try again.");
+      notify.error("An image failed to upload. Please try again.");
       return false;
     }
 
@@ -34,15 +34,15 @@ export default function AddProduct() {
         buildProductPayload(values, images)
       );
       if (response.status !== 201) {
-        toast.error("Couldn't add the product. Please try again.");
+        notify.error("Couldn't add the product. Please try again.");
         return false;
       }
-      toast.success(`Product "${values.name.trim()}" added`);
+      notify.success(`Product "${values.name.trim()}" added`);
       navigate("/admin/product");
       return true;
     } catch (error) {
       console.error("Error adding product:", error);
-      toast.error(errorMessage(error, "Couldn't add the product. Please try again."));
+      notify.error(errorMessage(error, "Couldn't add the product. Please try again."));
       return false;
     }
   };

@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDispatch, useSelector } from "react-redux";
 import {
   ChevronsUpDown,
@@ -294,9 +294,9 @@ export default function AdminLayout({ children }) {
     navigate("/admin", { replace: true });
 
     if (serverLoggedOut) {
-      toast.success("Logged out successfully");
+      notify.success("Logged out successfully");
     } else {
-      toast.warning("Logged out on this device, but the server could not be reached.");
+      notify.warning("Logged out on this device, but the server could not be reached.");
     }
   };
 

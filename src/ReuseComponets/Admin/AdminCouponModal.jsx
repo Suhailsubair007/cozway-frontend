@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import {
   Dialog,
@@ -295,12 +295,12 @@ export default function AdminCouponModal({ isOpen, onClose, onCouponAdded }) {
   const handleSubmit = async (values) => {
     try {
       await axiosInstance.post("/admin/coupon", values);
-      toast.success(`Coupon ${values.code} added`);
+      notify.success(`Coupon ${values.code} added`);
       onCouponAdded();
       onClose();
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.message || "Couldn't add the coupon. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't add the coupon. Try again.");
     }
   };
 

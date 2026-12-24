@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Loader2 } from "lucide-react";
 import axiosInstance from "../../../config/axiosConfig";
 import { setUserDetails } from "../../../redux/UserSlice";
@@ -35,10 +35,10 @@ export default function Login() {
         { headers: { "Content-Type": "application/json" } }
       );
       dispatch(setUserDetails(response.data.user));
-      toast.success("Welcome back!");
+      notify.success("Welcome back!");
       navigate(from, { replace: true });
     } catch (err) {
-      toast.error(
+      notify.error(
         err.response?.data?.message ?? "Google sign-in failed. Please try again."
       );
     }
@@ -61,7 +61,7 @@ export default function Login() {
       if (response.status === 200) {
         dispatch(setUserDetails(response.data.user));
         navigate(from, { replace: true });
-        toast.success(response.data.message || "Welcome back!");
+        notify.success(response.data.message || "Welcome back!");
       }
     } catch (err) {
       const status = err.response?.status;

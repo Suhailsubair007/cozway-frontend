@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -58,7 +58,7 @@ export default function EditProduct() {
       images = await uploadProductImages(values.images, onUploadProgress);
     } catch (error) {
       console.error("Error uploading image:", error);
-      toast.error("An image failed to upload. Please try again.");
+      notify.error("An image failed to upload. Please try again.");
       return false;
     }
 
@@ -69,15 +69,15 @@ export default function EditProduct() {
         buildProductPayload(values, images)
       );
       if (response.status !== 200) {
-        toast.error("Couldn't save the product. Please try again.");
+        notify.error("Couldn't save the product. Please try again.");
         return false;
       }
-      toast.success(`Product "${values.name.trim()}" updated`);
+      notify.success(`Product "${values.name.trim()}" updated`);
       navigate("/admin/product");
       return true;
     } catch (error) {
       console.error("Error updating product:", error);
-      toast.error(errorMessage(error, "Couldn't save the product. Please try again."));
+      notify.error(errorMessage(error, "Couldn't save the product. Please try again."));
       return false;
     }
   };

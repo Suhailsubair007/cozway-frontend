@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -50,7 +50,7 @@ export default function ChangePassword() {
         newPassword: values.next,
       });
       setValues(EMPTY);
-      toast.success("Password updated");
+      notify.success("Password updated");
     } catch (err) {
       setError(err.response?.data?.message ?? "Couldn't update your password. Please try again.");
     } finally {

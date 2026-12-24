@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useMemo } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { CouponFormDialog } from "./AdminCouponModal";
 import { toStoreDateInput } from "../../utils/storeDate";
@@ -33,12 +33,12 @@ export default function AdminEditCouponModal({
     if (!coupon?._id) return;
     try {
       await axiosInstance.put(`/admin/coupen/${coupon._id}`, values);
-      toast.success(`Coupon ${values.code} updated`);
+      notify.success(`Coupon ${values.code} updated`);
       onCouponEdited();
       onClose();
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.message || "Couldn't update the coupon. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't update the coupon. Try again.");
     }
   };
 

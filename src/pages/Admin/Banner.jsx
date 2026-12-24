@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { ImageIcon, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
@@ -179,7 +179,7 @@ function AddBannerDialog({ open, onOpenChange, onBannerAdded }) {
         imageUrl = await uploadImageToCloudinary(image);
       } catch (error) {
         console.error("Error uploading image:", error);
-        toast.error("Couldn't upload the image. Check your connection and try again.");
+        notify.error("Couldn't upload the image. Check your connection and try again.");
         return;
       }
 
@@ -189,12 +189,12 @@ function AddBannerDialog({ open, onOpenChange, onBannerAdded }) {
         description: form.description.trim(),
         image: imageUrl,
       });
-      toast.success("Banner added");
+      notify.success("Banner added");
       onBannerAdded();
       onOpenChange(false);
     } catch (error) {
       console.error("Error adding banner:", error);
-      toast.error(error.response?.data?.message || "Couldn't add the banner. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't add the banner. Try again.");
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -386,7 +386,7 @@ export default function Banner() {
     } catch (error) {
       console.error("Error fetching banners:", error);
       if (silent) {
-        toast.error(error.response?.data?.message || "Couldn't refresh the banners.");
+        notify.error(error.response?.data?.message || "Couldn't refresh the banners.");
       } else {
         setStatus("error");
       }
@@ -407,12 +407,12 @@ export default function Banner() {
     setIsDeleting(true);
     try {
       await axiosInstance.delete(`/admin/banner/${bannerToDelete._id}`);
-      toast.success("Banner deleted");
+      notify.success("Banner deleted");
       setIsDeleteOpen(false);
       fetchBanners({ silent: true });
     } catch (error) {
       console.error("Error deleting banner:", error);
-      toast.error(error.response?.data?.message || "Couldn't delete the banner. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't delete the banner. Try again.");
     } finally {
       setIsDeleting(false);
     }

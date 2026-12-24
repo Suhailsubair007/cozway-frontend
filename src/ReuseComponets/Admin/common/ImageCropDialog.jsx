@@ -20,12 +20,15 @@ import {
 const CROPPER_DELAY_MS = 220;
 
 // Crop step for a picked image. `source` is an object URL (null = closed);
-// onConfirm gets the crop area in pixels and may be async.
+// onConfirm gets the crop area in pixels and may be async. cropShape "round"
+// shows a circle (for profile photos); the saved image is still square.
 export default function ImageCropDialog({
   source,
   aspect,
+  cropShape = "rect",
   title = "Crop image",
   description,
+  confirmLabel = "Use image",
   onCancel,
   onConfirm,
 }) {
@@ -79,6 +82,8 @@ export default function ImageCropDialog({
               crop={crop}
               zoom={zoom}
               aspect={aspect}
+              cropShape={cropShape}
+              showGrid={cropShape !== "round"}
               onCropChange={setCrop}
               onZoomChange={setZoom}
               onCropComplete={handleCropComplete}
@@ -108,7 +113,7 @@ export default function ImageCropDialog({
           </Button>
           <Button type="button" onClick={handleConfirm} disabled={isSaving || !areaPixels}>
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-            Use image
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

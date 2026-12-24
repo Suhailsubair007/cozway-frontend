@@ -5,7 +5,7 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
-import { Toaster } from "sonner";
+import FeedbackHost from "@/components/feedback/FeedbackHost";
 import UserRoute from "./Routeing/UserRoute";
 import AdminProtect from "./Routeing/Protected_Routing/admin/adminProtect";
 import AdminLoginProtect from "./Routeing/Protected_Routing/admin/adminLoginProtect";
@@ -16,10 +16,7 @@ const AdminRoute = lazy(() => import("./Routeing/AdminRoute"));
 const AdminLogin = lazy(() => import("./pages/Admin/AdminLogin"));
 const adminFallback = <div className="min-h-screen bg-background" aria-busy="true" />;
 
-// One toaster for the whole admin area, kept outside the route guards so a
-// toast survives the switch between the login page and the admin pages (e.g.
-// "session expired" just before the redirect, or "logged out" just after).
-// Also marks <html> with "admin" on admin pages, which switches on the admin
+// Marks <html> with "admin" on admin pages, which switches on the admin
 // typeface (index.css) for the page and for dialogs/menus rendered in portals.
 const AdminChrome = () => {
   const pathname = useLocation().pathname.toLowerCase();
@@ -29,9 +26,7 @@ const AdminChrome = () => {
     document.documentElement.classList.toggle("admin", isAdminPath);
   }, [isAdminPath]);
 
-  return isAdminPath ? (
-    <Toaster richColors closeButton position="bottom-right" />
-  ) : null;
+  return null;
 };
 
 const App = () => {
@@ -63,6 +58,10 @@ const App = () => {
         <Route path="/*" element={<UserRoute />} />
       </Routes>
       <AdminChrome />
+      {/* Success and error messages for the whole app (lib/notify), kept
+          outside the route guards so one survives a redirect, e.g. "session
+          expired" just before the login page. */}
+      <FeedbackHost />
     </Router>
   );
 };

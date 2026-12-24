@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Copy, Gift } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import axiosInstance from "@/config/axiosConfig";
 import { Button } from "@/components/ui/button";
 import AccountSection from "@/ReuseComponets/User/AccountSection";
@@ -41,7 +41,7 @@ export default function ReferralCode() {
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FOR);
     } catch {
-      toast.error("Couldn't copy the code. Please copy it by hand.");
+      notify.error("Couldn't copy the code. Please copy it by hand.");
     }
   };
 

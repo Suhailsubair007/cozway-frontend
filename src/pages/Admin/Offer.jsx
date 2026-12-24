@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useState } from "react";
 import { CirclePercent, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
@@ -91,7 +91,7 @@ export default function Offer() {
     } catch (error) {
       console.error("Error fetching offers:", error);
       if (silent) {
-        toast.error(error.response?.data?.message || "Couldn't refresh the offers.");
+        notify.error(error.response?.data?.message || "Couldn't refresh the offers.");
       } else {
         setStatus("error");
       }
@@ -119,12 +119,12 @@ export default function Offer() {
       await axiosInstance.delete("/admin/offer", {
         data: { offerId: offerToDelete._id },
       });
-      toast.success(`Offer ${offerToDelete.name} deleted`);
+      notify.success(`Offer ${offerToDelete.name} deleted`);
       setIsDeleteOpen(false);
       fetchOffers({ silent: true });
     } catch (error) {
       console.error("Error deleting offer:", error);
-      toast.error(error.response?.data?.message || "Couldn't delete the offer. Try again.");
+      notify.error(error.response?.data?.message || "Couldn't delete the offer. Try again.");
     } finally {
       setIsDeleting(false);
     }

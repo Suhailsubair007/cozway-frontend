@@ -139,6 +139,22 @@
   }
 }
 
+/* Dialogs, dropdown menus and selects (Radix) lock page scrolling while open.
+   The lock hides the page's scroll bar and adds a right margin to <body> the
+   width of the bar, so the page jumps sideways on open and back on close.
+   Admin pages already reserve the bar's space (scrollbar-gutter above): keep
+   the bar showing and drop the margin, and nothing moves. Wheel and touch
+   scrolling behind the popup stay blocked, because the lock cancels those
+   events itself. The storefront hides its scroll bars, so only the margin
+   needs undoing there. These selectors outrank the lock's own
+   body[data-scroll-locked] rule, which is injected at runtime. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+}
+html.admin body[data-scroll-locked] {
+  overflow: visible !important;
+}
+
 /* Gentle entrance for each admin page; off for people who prefer less motion. */
 @keyframes admin-page-in {
   from {

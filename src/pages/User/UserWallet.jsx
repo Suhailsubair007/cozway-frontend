@@ -11,6 +11,7 @@ import AccountSection from "@/ReuseComponets/User/AccountSection";
 import EmptyState from "@/ReuseComponets/User/EmptyState";
 import WalletPopup from "@/ReuseComponets/User/WalletPopup";
 import { formatPrice } from "@/ReuseComponets/User/shop/productDisplay";
+import { payWithRazorpay } from "@/ReuseComponets/User/Payment/razorpayCheckout";
 
 // Balance and transactions, newest first (a top-up's response lists the new
 // transaction last).
@@ -113,15 +114,34 @@ export default function UserWallet() {
     loadWallet();
   }, [loadWallet]);
 
+  // Money is added only once the server has checked the payment with
+  // Razorpay. The dialog closes first, as Razorpay opens its own window.
   const handleAddFunds = async (amount) => {
+    let payment;
     try {
-      const { data } = await axiosInstance.post("/users/wallet", { userId, amount });
-      setWallet(toWallet(data.wallet));
-      setIsPopupOpen(false);
-      notify.success(`${formatPrice(amount)} added to your wallet`);
+      const { data } = await axiosInstance.post("/users/payments/razorpay/wallet", { amount });
+      payment = data.payment;
     } catch (error) {
-      console.error("Error adding funds:", error);
-      notify.error(error.response?.data?.message ?? "Couldn't add money. Please try again.");
+      console.error("Error starting the top-up:", error);
+      notify.error(error.response?.data?.message ?? "Couldn't start the payment. Please try again.");
+      return;
+    }
+    setIsPopupOpen(false);
+
+    try {
+      const result = await payWithRazorpay(payment);
+      if (result.status === "paid") {
+        setWallet(toWallet(result.data.wallet));
+        notify.success(`${formatPrice(amount)} added to your wallet`);
+      } else if (result.status === "pending") {
+        notify.info("We're confirming your payment with Razorpay. Your balance will update shortly.");
+        setTimeout(loadWallet, 5000);
+      } else if (result.status === "failed") {
+        notify.error("The payment failed. No money was added.");
+      }
+    } catch (error) {
+      console.error("Couldn't open Razorpay:", error);
+      notify.error("Couldn't open the payment window. Please try again.");
     }
   };
 

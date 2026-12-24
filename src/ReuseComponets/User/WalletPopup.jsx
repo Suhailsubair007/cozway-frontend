@@ -20,19 +20,22 @@ const validationSchema = Yup.object({
   amount: Yup.number()
     .typeError("Enter an amount")
     .required("Enter an amount")
+    .integer("Enter a whole amount")
     .min(1, "Enter at least ₹1")
     .max(MAX_AMOUNT, "You can add up to ₹1,000 at a time"),
 });
 
-// Add money to the wallet. onAddFunds(amount) does the request and closes the
-// dialog when it succeeds; the button shows progress until then.
+// Add money to the wallet. onAddFunds(amount) starts the Razorpay payment and
+// closes the dialog before Razorpay opens; the button shows progress until then.
 export default function WalletPopup({ isOpen, onClose, onAddFunds }) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Add money</DialogTitle>
-          <DialogDescription>Add up to ₹1,000 to your wallet at a time.</DialogDescription>
+          <DialogDescription>
+            Pay with UPI, card or net banking through Razorpay. Up to ₹1,000 at a time.
+          </DialogDescription>
         </DialogHeader>
         {/* The dialog unmounts its content when closed, so the amount starts empty each time. */}
         <Formik
@@ -76,7 +79,7 @@ export default function WalletPopup({ isOpen, onClose, onAddFunds }) {
                 </Button>
                 <Button type="submit" className="rounded-full sm:ml-2" disabled={isSubmitting}>
                   {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {isSubmitting ? "Adding…" : "Add money"}
+                  {isSubmitting ? "Starting payment…" : "Continue to pay"}
                 </Button>
               </DialogFooter>
             </Form>

@@ -295,13 +295,17 @@ export default function AdminOrderDetail() {
   }
 
   const isPaymentFailed = order.payment_status === "Failed";
+  // A Razorpay order not paid yet (no payment, or the last one failed). It
+  // mustn't ship, but its stock is held, so the only change allowed is
+  // cancelling (the backend enforces this). Only the server marks it paid,
+  // once Razorpay confirms the payment.
+  const isUnpaid =
+    order.payment_method === "RazorPay" && ["Pending", "Failed"].includes(order.payment_status);
 
-  // A failed payment means the order mustn't ship, but its stock is still
-  // held, so the only change allowed is cancelling (the backend enforces this).
   const isStatusDisabled = (currentStatus, status) =>
     status !== currentStatus &&
     (!(allowedNextStatuses[currentStatus] || []).includes(status) ||
-      (isPaymentFailed && status !== "cancelled"));
+      (isUnpaid && status !== "cancelled"));
 
   const canChangeStatus = (currentStatus) =>
     ORDER_STATUSES.some(
@@ -310,7 +314,7 @@ export default function AdminOrderDetail() {
 
   const statusHintFor = (currentStatus) => {
     if (FINAL_STATUS_HINTS[currentStatus]) return FINAL_STATUS_HINTS[currentStatus];
-    if (isPaymentFailed) return "Payment failed: this item can only be cancelled.";
+    if (isUnpaid) return "Not paid yet: this item can only be cancelled.";
     if (currentStatus === "shipped") return "Shipped items can't go back to pending.";
     return "";
   };
@@ -348,12 +352,15 @@ export default function AdminOrderDetail() {
       />
 
       <div className="space-y-6 animate-in fade-in-0 duration-300 motion-reduce:animate-none">
-        {isPaymentFailed && (
+        {isUnpaid && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             <AlertDescription>
-              The payment for this order failed. Items can only be cancelled, which puts
-              them back in stock.
+              {isPaymentFailed
+                ? "The customer's payment for this order failed."
+                : "This order is waiting for the customer's online payment."}{" "}
+              Until it&apos;s paid, items can only be cancelled, which puts them back in stock.
+              Unpaid orders are cancelled automatically when the time to pay runs out.
             </AlertDescription>
           </Alert>
         )}

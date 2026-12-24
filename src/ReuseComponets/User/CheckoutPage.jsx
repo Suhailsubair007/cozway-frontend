@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import AddAddressModal from "./AddNewAddress";
 import OrderConfirmationModal from "./OrderConfirmModal";
-import RazorpayX from "./Payment/Razorpay";
+import { loadRazorpay } from "./Payment/loadRazorpay";
+import { payWithRazorpay } from "./Payment/razorpayCheckout";
 import { CouponDisplayAtCheckout } from "./CoupenDisplayAtCheckout";
 import { CheckoutSkeleton } from "./CheckoutSkeleton";
 import EmptyState from "./EmptyState";
@@ -366,6 +367,12 @@ export default function CheckoutPage() {
     };
   }, [load]);
 
+  // Once Razorpay is chosen, load its script so the payment window opens
+  // without a wait. Loaded once per visit.
+  useEffect(() => {
+    if (selectedPaymentMethod === "RazorPay") loadRazorpay().catch(() => {});
+  }, [selectedPaymentMethod]);
+
   const handleAddAddress = (newAddress) => {
     setAddresses((current) => [...current, newAddress]);
     if (newAddress?._id) setSelectedAddress(newAddress._id);
@@ -403,55 +410,60 @@ export default function CheckoutPage() {
     notify.success("Coupon removed");
   };
 
-  const handlePlaceOrder = async (paymentStatus = "Pending") => {
+  // The server prices the order itself from what's being bought; the total
+  // shown here goes along only so it can refuse if prices changed meanwhile.
+  // For Razorpay it answers with the payment to open, and only the server
+  // (after checking with Razorpay) marks the order paid.
+  const handlePlaceOrder = async () => {
     if (placingRef.current) return;
     if (!selectedAddress || !selectedPaymentMethod) {
       notify.warning("Choose a delivery address and a payment method to place your order.");
       return;
     }
 
-    const addressToSend = addresses.find((address) => address._id === selectedAddress);
-    if (!addressToSend) {
-      notify.error("Selected address not found.");
-      return;
-    }
-
-    const productSavings = orderItems.reduce(
-      (sum, item) => sum + (item.price - unitPrice(item)) * item.quantity,
-      0
-    );
-
     placingRef.current = true;
     setPlacingOrder(true);
     try {
-      const response = await axiosInstance.post(`/users/order/`, {
+      const { data } = await axiosInstance.post("/users/order", {
         userId,
-        order_items: orderItems.map((item) => {
-          const discountedPrice = unitPrice(item);
-          return {
-            ...item,
-            price: discountedPrice,
-            totalProductPrice: (discountedPrice * item.quantity).toFixed(0),
-          };
-        }),
-        address: addressToSend,
+        address_id: selectedAddress,
         payment_method: selectedPaymentMethod,
-        payment_status: paymentStatus,
-        subtotal,
-        total_discount: productSavings + couponDiscount,
-        coupon_discount: couponDiscount,
-        total_price_with_discount: total,
-        shipping_fee: SHIPPING,
         coupon: appliedCoupon?.code || null,
+        items: orderItems.map((item) => ({
+          productId: item.productId._id,
+          size: item.size,
+          quantity: item.quantity,
+        })),
+        expected_total: total,
       });
 
-      setPlacedOrder(response.data.order);
-      setShowConfirmation(true);
+      // The order exists now, and the cart is empty, whatever the payment does.
       setItems([]);
       notifyCountsChanged();
+
+      let order = data.order;
+      if (data.payment) {
+        const result = await payWithRazorpay(data.payment);
+        order = result.data?.order ?? order;
+        if (result.status === "pending") {
+          notify.info("We're confirming your payment with Razorpay. Your order will update in a moment.");
+        } else if (result.status === "failed") {
+          notify.error("The payment failed. No money was taken.");
+        }
+      }
+      setPlacedOrder(order);
+      setShowConfirmation(true);
     } catch (error) {
       console.error("Error placing order:", error);
-      notify.error(error.response?.data?.message || "Couldn't place your order. Please try again.");
+      const response = error.response?.data;
+      if (response?.code === "PRICE_CHANGED") {
+        notify.warning(response.message);
+        setAppliedCoupon(null);
+        setCouponDiscount(0);
+        load();
+      } else {
+        notify.error(response?.message || "Couldn't place your order. Please try again.");
+      }
     } finally {
       placingRef.current = false;
       setPlacingOrder(false);
@@ -459,36 +471,25 @@ export default function CheckoutPage() {
   };
 
   const canPlaceOrder = Boolean(selectedAddress && selectedPaymentMethod);
-  const placeOrderButton =
-    selectedPaymentMethod === "RazorPay" ? (
-      <RazorpayX
-        name={user.name}
-        email={user.email}
-        selectedAddress={selectedAddress}
-        selectedPaymentMethod={selectedPaymentMethod}
-        amount={total.toFixed(0)}
-        buttonName={`Pay ${formatPrice(total)}`}
-        handlePlaceOrder={handlePlaceOrder}
-        items={orderItems}
-        disabled={placingOrder}
-        className="mt-5"
-      />
-    ) : (
-      <Button
-        className="mt-5 h-11 w-full rounded-full text-[15px]"
-        onClick={() => handlePlaceOrder()}
-        disabled={!canPlaceOrder || placingOrder}
-      >
-        {placingOrder ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-            Placing order…
-          </>
-        ) : (
-          "Place order"
-        )}
-      </Button>
-    );
+  const paysOnline = selectedPaymentMethod === "RazorPay";
+  const placeOrderButton = (
+    <Button
+      className="mt-5 h-11 w-full rounded-full text-[15px]"
+      onClick={handlePlaceOrder}
+      disabled={!canPlaceOrder || placingOrder}
+    >
+      {placingOrder ? (
+        <>
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+          {paysOnline ? "Waiting for payment…" : "Placing order…"}
+        </>
+      ) : paysOnline ? (
+        `Pay ${formatPrice(total)}`
+      ) : (
+        "Place order"
+      )}
+    </Button>
+  );
 
   let content;
   if (status === "loading") {
@@ -584,7 +585,11 @@ export default function CheckoutPage() {
       {content}
 
       {showConfirmation && (
-        <OrderConfirmationModal order={placedOrder} onClose={() => setShowConfirmation(false)} />
+        <OrderConfirmationModal
+          order={placedOrder}
+          onPaid={(order) => order && setPlacedOrder(order)}
+          onClose={() => setShowConfirmation(false)}
+        />
       )}
       <AddAddressModal
         isOpen={isAddModalOpen}

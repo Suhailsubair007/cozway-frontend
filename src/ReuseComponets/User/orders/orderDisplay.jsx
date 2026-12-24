@@ -37,12 +37,21 @@ export function itemStatus(item) {
   return ITEM_STATUS[item.order_status] ?? ITEM_STATUS.pending;
 }
 
+// A Razorpay order that still waits for its payment: none has arrived yet
+// (Pending) or the last try failed (Failed). The customer can pay for it
+// until the server cancels it; its items show as cancelled then.
+export const awaitingPayment = (order) =>
+  order.payment_method === "RazorPay" &&
+  ["Pending", "Failed"].includes(order.payment_status) &&
+  (order.order_items ?? []).some((item) => item.order_status !== "cancelled");
+
 // The order as a whole. An order has no status of its own: it comes from its
 // items (cancelled ones aside) and its payment.
 export function orderStatus(order) {
   const live = (order.order_items ?? []).filter((item) => item.order_status !== "cancelled");
   if (live.length === 0) return ITEM_STATUS.cancelled;
   if (order.payment_status === "Failed") return { label: "Payment failed", tone: "danger" };
+  if (awaitingPayment(order)) return { label: "Awaiting payment", tone: "warning" };
   const all = (...statuses) => live.every((item) => statuses.includes(item.order_status));
   const any = (status) => live.some((item) => item.order_status === status);
   if (all("returned")) return ITEM_STATUS.returned;
@@ -74,7 +83,11 @@ const PAYMENT_STATUS = {
   Failed: { label: "Payment failed", tone: "danger" },
   Refunded: { label: "Refunded", tone: "muted" },
 };
-export const paymentStatus = (status) => PAYMENT_STATUS[status] ?? { label: status, tone: "muted" };
+// Pending means "pay on delivery" for cash orders, but "not paid yet" for Razorpay.
+export const paymentStatus = (status, method) =>
+  method === "RazorPay" && status === "Pending"
+    ? { label: "Awaiting payment", tone: "warning" }
+    : PAYMENT_STATUS[status] ?? { label: status, tone: "muted" };
 
 export function StatusBadge({ status, className }) {
   return (

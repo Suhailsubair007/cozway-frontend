@@ -2,6 +2,7 @@
 import { motion } from "framer-motion";
 import {
   Check,
+  Clock,
   MapPin,
   Phone,
   CreditCard,
@@ -18,11 +19,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import RetryPayment from "./Payment/RetryPayment";
+import { awaitingPayment } from "./orders/orderDisplay";
 
 // Shown over the checkout once an order is placed. CheckoutPage mounts it only
-// while it's open, so it has no visibility state of its own.
-export default function OrderConfirmModal({ order }) {
+// while it's open, so it has no visibility state of its own. A Razorpay order
+// whose payment didn't go through is placed but unpaid: it offers "Pay now",
+// and onPaid(order) gets the order once the server confirms the payment.
+export default function OrderConfirmModal({ order, onPaid }) {
   const navigate = useNavigate();
+  const unpaid = order ? awaitingPayment(order) : false;
 
   return (
       <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
@@ -50,20 +56,35 @@ export default function OrderConfirmModal({ order }) {
                 }}
                 className="mx-auto"
               >
-                <div className="w-16 h-16 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center">
-                  <Check className="w-8 h-8 text-white" />
-                </div>
+                {unpaid ? (
+                  <div className="w-16 h-16 bg-gradient-to-br from-amber-400 to-amber-600 rounded-full flex items-center justify-center">
+                    <Clock className="w-8 h-8 text-white" />
+                  </div>
+                ) : (
+                  <div className="w-16 h-16 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center">
+                    <Check className="w-8 h-8 text-white" />
+                  </div>
+                )}
               </motion.div>
-              <CardTitle className="text-xl font-bold text-green-600">
-                Order Successfully Placed!
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Thank you for your purchase
-              </p>
-              {order?.payment_status === "Failed" && (
-                <p className="text-lg text-red-400">
-                  Payment failed, please complete from My Orders
-                </p>
+              {unpaid ? (
+                <>
+                  <CardTitle className="text-xl font-bold text-amber-600">
+                    Payment not completed
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Your order is saved, but it isn&apos;t confirmed until it&apos;s paid.
+                    Unpaid orders are cancelled after a short while, so pay now or from My Orders.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <CardTitle className="text-xl font-bold text-green-600">
+                    Order Successfully Placed!
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Thank you for your purchase
+                  </p>
+                </>
               )}
             </CardHeader>
 
@@ -164,9 +185,18 @@ export default function OrderConfirmModal({ order }) {
               >
                 View Orders
               </Button>
-              <Button className="flex-1 h-9" onClick={() => navigate("/shop")}>
-                Continue Shopping
-              </Button>
+              {unpaid ? (
+                <RetryPayment
+                  className="flex-1 h-9"
+                  buttonName="Pay now"
+                  orderId={order._id}
+                  onPaid={onPaid}
+                />
+              ) : (
+                <Button className="flex-1 h-9" onClick={() => navigate("/shop")}>
+                  Continue Shopping
+                </Button>
+              )}
             </CardFooter>
           </Card>
         </motion.div>

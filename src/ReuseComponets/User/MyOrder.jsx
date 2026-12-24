@@ -15,6 +15,7 @@ import { formatPrice } from "./shop/productDisplay";
 import {
   StatusBadge,
   arrivingBy,
+  awaitingPayment,
   formatOrderDate,
   orderStatus,
   plural,
@@ -25,14 +26,14 @@ const PAGE_SIZE = 6;
 // One order as a row: its first item's picture, what's in it, its status and
 // total. The whole row opens the order (the name is a link stretched over
 // it); "Pay now" sits above that link.
-function OrderRow({ order, userInfo, onPaid }) {
+function OrderRow({ order, onPaid }) {
   const items = order.order_items ?? [];
   const first = items[0]?.product;
   const more = items.length - 1;
   const status = orderStatus(order);
   const arriving = arrivingBy(order);
   const total = Number(order.total_price_with_discount) || 0;
-  const failed = status.label === "Payment failed";
+  const unpaid = awaitingPayment(order);
 
   return (
     <li className="relative flex gap-4 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 hover:bg-neutral-50 sm:p-4">
@@ -78,11 +79,9 @@ function OrderRow({ order, userInfo, onPaid }) {
 
       <div className="flex shrink-0 flex-col items-end justify-between gap-2">
         <p className="text-sm font-semibold text-foreground">{formatPrice(total)}</p>
-        {failed ? (
+        {unpaid ? (
           <RetryPayment
-            amount={Math.round(total)}
             buttonName="Pay now"
-            userInfo={userInfo}
             orderId={order._id}
             onPaid={onPaid}
             className="relative z-10 h-8 px-3 text-xs"
@@ -218,7 +217,7 @@ export default function MyOrders() {
           className={cn("space-y-3 transition-opacity duration-200", pageLoading && "opacity-60")}
         >
           {orders.map((order) => (
-            <OrderRow key={order._id} order={order} userInfo={userInfo} onPaid={reload} />
+            <OrderRow key={order._id} order={order} onPaid={reload} />
           ))}
         </ul>
         <ShopPagination page={page} totalPages={totalPages} onPageChange={changePage} />

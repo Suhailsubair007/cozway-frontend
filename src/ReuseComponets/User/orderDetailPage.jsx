@@ -24,6 +24,7 @@ import { formatPrice } from "./shop/productDisplay";
 import {
   StatusBadge,
   arrivingBy,
+  awaitingPayment,
   formatOrderDate,
   itemStatus,
   orderStatus,
@@ -59,10 +60,10 @@ const refundFor = (order, item) => {
   return coupon && allLines ? line - coupon * (line / allLines) : line;
 };
 
+// An unpaid Razorpay order can be cancelled too: nothing is refunded, as
+// nothing was paid, and its stock goes back.
 const canCancel = (order, item) =>
-  item.order_status === "pending" &&
-  order.payment_status !== "Failed" &&
-  !item.return_request?.is_requested;
+  item.order_status === "pending" && !item.return_request?.is_requested;
 
 const canReturn = (item) =>
   item.order_status === "delivered" && !item.return_request?.is_requested;
@@ -360,7 +361,7 @@ export default function OrderDetail() {
   const couponDiscount = amount(order.coupon_discount);
   const shippingFee = amount(order.shipping_fee);
   const saved = amount(order.total_discount);
-  const paymentFailed = order.payment_status === "Failed";
+  const unpaid = awaitingPayment(order);
 
   return (
     <section aria-labelledby={headingId}>
@@ -441,15 +442,18 @@ export default function OrderDetail() {
 
         <DetailCard title="Payment">
           <p className="text-sm text-foreground">{paymentMethodLabel(order.payment_method)}</p>
-          <StatusBadge status={paymentStatus(order.payment_status)} className="mt-2" />
-          {paymentFailed && (
+          <StatusBadge
+            status={paymentStatus(order.payment_status, order.payment_method)}
+            className="mt-2"
+          />
+          {unpaid && (
             <>
-              <p className="mt-2 text-xs text-muted-foreground">Pay now to confirm this order.</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Pay now to confirm this order. Unpaid orders are cancelled after a short while.
+              </p>
               <RetryPayment
                 className="mt-3"
-                amount={Math.round(amount(order.total_price_with_discount))}
                 buttonName="Pay now"
-                userInfo={userInfo}
                 orderId={order._id}
                 onPaid={refreshOrder}
               />

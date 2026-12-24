@@ -5,61 +5,44 @@ import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import axiosInstance from "@/config/axiosConfig";
-import { loadRazorpay } from "./loadRazorpay";
+import { payWithRazorpay } from "./razorpayCheckout";
 
-// "Pay now" for an order whose payment failed. The Razorpay script loads on
-// the first click (shared with every other payment button), not on mount, so
-// a list of orders doesn't load it once per order.
-const RetryPayment = ({ userInfo, amount, buttonName, orderId, onPaid, className }) => {
-  const [opening, setOpening] = useState(false);
+// "Pay now" for a Razorpay order that isn't paid yet. The server says what
+// to pay (the order's own Razorpay order and amount) and confirms the payment
+// with Razorpay; onPaid(order) gets the updated order. The Razorpay script
+// loads on the first click, not on mount, so a list of orders doesn't load it
+// once per order.
+const RetryPayment = ({ buttonName, orderId, onPaid, className }) => {
+  const [busy, setBusy] = useState(false);
 
   const handlePayment = async () => {
-    if (opening) return;
-    setOpening(true);
+    if (busy) return;
+    setBusy(true);
     try {
-      const Razorpay = await loadRazorpay();
-      const options = {
-        key: import.meta.env.VITE_RAZORPAY_API_KEY,
-        amount: amount * 100,
-        currency: "INR",
-        name: "",
-        description: "",
-        order_id: "",
-        handler: async (response) => {
-          if (!response.razorpay_payment_id) return;
-          try {
-            await axiosInstance.post("/users/order/retry", {
-              orderId,
-              status: "Paid",
-            });
-            notify.success("Payment completed successfully.");
-            onPaid?.();
-          } catch (err) {
-            console.error("Payment went through but the order wasn't updated:", err);
-            notify.error("Payment received, but we couldn't update your order. Please contact us.");
-          }
-        },
-        prefill: {
-          name: userInfo?.name,
-          email: userInfo?.email,
-          contact: "7736417357",
-        },
-        theme: {
-          color: "#F37254",
-        },
-      };
-      new Razorpay(options).open();
+      const { data } = await axiosInstance.post(`/users/payments/razorpay/order/${orderId}`);
+      const result = await payWithRazorpay(data.payment);
+      if (result.status === "paid") {
+        notify.success("Payment received. Your order is confirmed.");
+        onPaid?.(result.data.order);
+      } else if (result.status === "pending") {
+        notify.info("We're confirming your payment with Razorpay. Your order will update in a moment.");
+        onPaid?.();
+      } else if (result.status === "failed") {
+        notify.error("The payment failed. No money was taken.");
+      }
     } catch (error) {
-      console.error("Couldn't open Razorpay:", error);
-      notify.error("Couldn't open the payment window. Please try again.");
+      console.error("Couldn't start the payment:", error);
+      notify.error(error.response?.data?.message ?? "Couldn't open the payment window. Please try again.");
+      // e.g. it was paid or cancelled meanwhile: show where it stands now.
+      if (error.response?.status === 409) onPaid?.();
     } finally {
-      setOpening(false);
+      setBusy(false);
     }
   };
 
   return (
-    <Button className={cn("h-9 rounded-full px-4", className)} onClick={handlePayment} disabled={opening}>
-      {opening && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+    <Button className={cn("h-9 rounded-full px-4", className)} onClick={handlePayment} disabled={busy}>
+      {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
       {buttonName}
     </Button>
   );
